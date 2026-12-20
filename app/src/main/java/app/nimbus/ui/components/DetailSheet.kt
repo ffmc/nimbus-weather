@@ -1,0 +1,394 @@
+package app.nimbus.ui.components
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.nimbus.domain.HomeCard
+import app.nimbus.domain.TimeFormat
+import app.nimbus.domain.UnitFormatter
+import app.nimbus.domain.WeatherBundle
+import app.nimbus.ui.theme.Inter
+import app.nimbus.ui.theme.LocalTempPalette
+import app.nimbus.ui.theme.Nimbus
+import app.nimbus.ui.theme.WeatherPalette
+import kotlin.math.roundToInt
+
+private val sheetCards = setOf(
+    HomeCard.Wind, HomeCard.Humidity, HomeCard.Uv, HomeCard.FeelsLike,
+    HomeCard.Precipitation, HomeCard.Pressure, HomeCard.Visibility,
+)
+
+fun hasSheet(card: HomeCard) = card in sheetCards
+
+private class Band(val label: String, val from: Double, val color: Color)
+
+private class SheetData(
+    val title: String,
+    val value: String,
+    val times: List<Long>,
+    val values: List<Double>,
+    val bars: Boolean,
+    val color: (Double) -> Color,
+    val format: (Double) -> String,
+    val facts: List<Pair<String, String>>,
+    val nowIndex: Int = 0,
+    val second: List<Double>? = null,
+    val bands: List<Band>? = null,
+    val marker: Double? = null,
+    val days: List<Pair<String, String>> = emptyList(),
+    val floor: Double? = null,
+    val ceiling: Double? = null,
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DetailSheet(card: HomeCard, bundle: WeatherBundle, now: Long, onDismiss: () -> Unit) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = Nimbus.colors.surface,
+    ) {
+        DetailSheetContent(card, bundle, now, Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 24.dp))
+    }
+}
+
+@Composable
+fun DetailSheetContent(card: HomeCard, bundle: WeatherBundle, now: Long, modifier: Modifier = Modifier) {
+    val f = LocalFormats.current
+    val time = f.time(bundle)
+    val palette = LocalTempPalette.current
+    val data = remember(card, bundle, now / 60, f.units, f.is24h, palette) { sheetData(card, bundle, now, f.units, time, palette) } ?: return
+    val c = Nimbus.colors
+    Column(modifier.fillMaxWidth().padding(horizontal = 22.dp)) {
+        SectionLabel(data.title)
+        Spacer(Modifier.height(4.dp))
+        Text(data.value, style = MaterialTheme.typography.headlineLarge.copy(fontSize = 44.sp, lineHeight = 48.sp), color = c.text)
+        Spacer(Modifier.height(18.dp))
+        HourChart(data, time)
+        Spacer(Modifier.height(18.dp))
+        data.facts.forEachIndexed { i, (k, v) ->
+            if (i > 0) HorizontalDivider(color = c.divider)
+            Row(Modifier.fillMaxWidth().padding(vertical = 11.dp)) {
+                Text(k, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, modifier = Modifier.weight(1f))
+                Text(v, style = MaterialTheme.typography.bodyMedium, color = c.text)
+            }
+        }
+        data.bands?.let { bands ->
+            Spacer(Modifier.height(14.dp))
+            ScaleBar(bands, data.marker ?: 0.0)
+        }
+        if (data.days.isNotEmpty()) {
+            Spacer(Modifier.height(22.dp))
+            SectionLabel("Next ${data.days.size} days")
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth()) {
+                data.days.forEach { (day, v) ->
+                    Column(Modifier.weight(1f), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                        Text(day, style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
+                        Spacer(Modifier.height(4.dp))
+                        Text(v, style = MaterialTheme.typography.bodySmall, color = c.text, textAlign = TextAlign.Center)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HourChart(d: SheetData, time: TimeFormat) {
+    val c = Nimbus.colors
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val step = 34.dp
+    val scroll = rememberScrollState()
+    LaunchedEffect(d.nowIndex) {
+        scroll.scrollTo(with(density) { (step * (d.nowIndex - 1).coerceAtLeast(0)).roundToPx() })
+    }
+    val labelStyle = TextStyle(fontFamily = Inter, fontSize = 11.sp, color = c.textTertiary)
+    val valueStyle = TextStyle(fontFamily = Inter, fontSize = 12.sp, color = c.text)
+    val n = d.values.size
+    Box(Modifier.fillMaxWidth().horizontalScroll(scroll)) {
+        Canvas(Modifier.width(step * n).height(170.dp)) {
+            val axisH = 22.dp.toPx()
+            val topPad = 22.dp.toPx()
+            val chartH = size.height - axisH - topPad
+            val all = d.values + (d.second ?: emptyList())
+            val lo = d.floor ?: if (d.bars) 0.0 else all.min()
+            var hi = d.ceiling ?: all.max()
+            if (hi - lo < 1e-6) hi = lo + 1
+            val pad = if (d.bars || d.ceiling != null) 0.0 else (hi - lo) * 0.12
+            val yLo = if (d.floor != null || d.bars) lo else lo - pad
+            val yHi = hi + pad
+            fun y(v: Double) = topPad + chartH * (1 - ((v - yLo) / (yHi - yLo)).coerceIn(0.0, 1.0)).toFloat()
+            fun x(i: Int) = step.toPx() * (i + 0.5f)
+            val dash = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 5.dp.toPx()))
+            for (g in 0..2) {
+                val gy = topPad + chartH * g / 2f
+                drawLine(c.divider, Offset(0f, gy), Offset(size.width, gy), 1.dp.toPx(), pathEffect = dash)
+            }
+            drawLine(c.divider, Offset(0f, topPad + chartH), Offset(size.width, topPad + chartH), 1.dp.toPx())
+
+            if (d.bars) {
+                val bw = step.toPx() * 0.5f
+                d.values.forEachIndexed { i, v ->
+                    val top = y(v)
+                    val h = (topPad + chartH - top).coerceAtLeast(if (v > 0) 3.dp.toPx() else 0f)
+                    drawRoundRect(d.color(v), Offset(x(i) - bw / 2, topPad + chartH - h), Size(bw, h), CornerRadius(4.dp.toPx()))
+                }
+            } else {
+                d.second?.let { s ->
+                    val p = Path()
+                    s.forEachIndexed { i, v -> if (i == 0) p.moveTo(x(i), y(v)) else p.lineTo(x(i), y(v)) }
+                    drawPath(p, c.textTertiary, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, pathEffect = dash))
+                }
+                val p = Path()
+                d.values.forEachIndexed { i, v -> if (i == 0) p.moveTo(x(i), y(v)) else p.lineTo(x(i), y(v)) }
+                drawPath(p, d.color(d.values[d.nowIndex.coerceIn(0, n - 1)]), style = Stroke(3.dp.toPx(), cap = StrokeCap.Round))
+                d.values.forEachIndexed { i, v -> if (i == d.nowIndex) drawCircle(d.color(v), 4.5.dp.toPx(), Offset(x(i), y(v))) }
+            }
+
+            if (d.nowIndex > 0) {
+                drawLine(c.textTertiary, Offset(x(d.nowIndex), topPad), Offset(x(d.nowIndex), topPad + chartH), 1.dp.toPx(), pathEffect = dash)
+            }
+
+            val maxI = d.values.indices.maxBy { d.values[it] }
+            val minI = d.values.indices.minBy { d.values[it] }
+            val marks = if (d.bars) listOf(maxI).filter { d.values[it] > 0 } else listOf(maxI, minI).distinct()
+            marks.forEach { i ->
+                val t = measurer.measure(d.format(d.values[i]), valueStyle)
+                val ty = if (i == maxI) y(d.values[i]) - t.size.height - 6.dp.toPx() else y(d.values[i]) + 6.dp.toPx()
+                drawText(t, topLeft = Offset((x(i) - t.size.width / 2).coerceIn(0f, size.width - t.size.width), ty.coerceAtLeast(0f)))
+            }
+
+            d.times.forEachIndexed { i, ts ->
+                val hour = time.hourOfDay(ts)
+                if (i % 3 == 0 || hour == 0) {
+                    val label = if (hour == 0) time.weekday(ts) else time.hour(ts)
+                    val t = measurer.measure(label, labelStyle)
+                    drawText(t, topLeft = Offset(x(i) - t.size.width / 2, size.height - t.size.height))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScaleBar(bands: List<Band>, value: Double) {
+    val c = Nimbus.colors
+    val idx = bands.indexOfLast { value >= it.from }.coerceAtLeast(0)
+    val start = bands[idx].from
+    val end = bands.getOrNull(idx + 1)?.from ?: (start * 1.5 + 1)
+    val within = ((value - start) / (end - start)).coerceIn(0.0, 1.0).toFloat()
+    val position = (idx + within) / bands.size
+    Column {
+        Canvas(Modifier.fillMaxWidth().height(18.dp)) {
+            val gap = 3.dp.toPx()
+            val w = (size.width - gap * (bands.size - 1)) / bands.size
+            bands.forEachIndexed { i, b ->
+                drawRoundRect(b.color, Offset(i * (w + gap), 7.dp.toPx()), Size(w, 5.dp.toPx()), CornerRadius(3.dp.toPx()))
+            }
+            val mx = (size.width * position).coerceIn(5.dp.toPx(), size.width - 5.dp.toPx())
+            drawCircle(c.surface, 8.dp.toPx(), Offset(mx, size.height / 2))
+            drawCircle(c.text, 5.dp.toPx(), Offset(mx, size.height / 2))
+        }
+        Spacer(Modifier.height(4.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            bands.forEachIndexed { i, b ->
+                Text(
+                    b.label,
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (i == idx) c.text else c.textTertiary,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+private fun sheetData(card: HomeCard, bundle: WeatherBundle, now: Long, u: UnitFormatter, time: TimeFormat, palette: app.nimbus.domain.TempPalette): SheetData? {
+    val cur = bundle.current
+    val hours = bundle.hourly.filter { it.time + 3600 > now }.take(48)
+    if (hours.isEmpty()) return null
+    val next24 = hours.take(24)
+    val times = hours.map { it.time }
+    val today = bundle.daily.firstOrNull()
+    val days = bundle.daily.filter { it.date + 86400 > now }.take(5)
+    fun dayLabel(i: Int, date: Long) = if (i == 0) "Today" else time.weekday(date + 12 * 3600)
+    fun peak(sel: (app.nimbus.domain.HourPoint) -> Double) = next24.maxBy(sel)
+    fun low(sel: (app.nimbus.domain.HourPoint) -> Double) = next24.minBy(sel)
+    return when (card) {
+        HomeCard.Wind -> {
+            val top = peak { it.windSpeed }
+            SheetData(
+                "Wind", "${u.windValue(cur.windSpeed)} ${u.windUnit} ${UnitFormatter.direction(cur.windDirection)}",
+                times, hours.map { it.windSpeed }, false, { WIND_COLOR }, { "${u.windValue(it)}" },
+                listOf(
+                    "Gusts now" to u.wind(cur.windGust),
+                    "Blowing from" to "${UnitFormatter.direction(cur.windDirection)} ${UnitFormatter.arrow(cur.windDirection)}",
+                    "Strongest next 24h" to "${u.wind(top.windSpeed)} at ${time.clock(top.time)}",
+                    "Calmest next 24h" to "${u.wind(low { it.windSpeed }.windSpeed)} at ${time.clock(low { it.windSpeed }.time)}",
+                ),
+                bands = windBands, marker = cur.windSpeed,
+                days = days.mapIndexed { i, d -> dayLabel(i, d.date) to u.wind(d.windMax).replace(" ", "\n") },
+            )
+        }
+        HomeCard.Precipitation -> {
+            val wettest = peak { it.precipProbability.toDouble() }
+            SheetData(
+                "Precipitation", u.precip(today?.precipSum ?: 0.0),
+                times, hours.map { it.precipitation }, true, { RAIN_COLOR }, { u.precip(it).substringBefore(' ') },
+                listOf(
+                    "Chance today" to "${today?.precipProbability ?: 0}%",
+                    "Next 24 hours" to u.precip(next24.sumOf { it.precipitation }),
+                    "Most likely" to "${wettest.precipProbability}% at ${time.clock(wettest.time)}",
+                    "Right now" to u.precip(cur.precipitation),
+                ),
+                bands = rainBands, marker = cur.precipitation,
+                days = days.mapIndexed { i, d -> dayLabel(i, d.date) to "${u.precip(d.precipSum).replace(" ", "\n")}\n${d.precipProbability}%" },
+                ceiling = null,
+            )
+        }
+        HomeCard.Humidity -> SheetData(
+            "Humidity", "${cur.humidity}%",
+            times, hours.map { it.humidity.toDouble() }, false, { HUMID_COLOR }, { "${it.roundToInt()}%" },
+            listOf(
+                "Dew point" to u.temp(cur.dewPoint),
+                "Highest next 24h" to "${next24.maxOf { it.humidity }}% at ${time.clock(peak { it.humidity.toDouble() }.time)}",
+                "Lowest next 24h" to "${next24.minOf { it.humidity }}% at ${time.clock(low { it.humidity.toDouble() }.time)}",
+            ),
+            bands = humidityBands, marker = cur.humidity.toDouble(), floor = 0.0, ceiling = 100.0,
+        )
+        HomeCard.Uv -> {
+            val top = peak { it.uvIndex }
+            val exposed = next24.filter { it.uvIndex >= 3 }
+            SheetData(
+                "UV index", "${cur.uvIndex.roundToInt()}",
+                times, hours.map { it.uvIndex }, true, { WeatherPalette.uv(it) }, { "${it.roundToInt()}" },
+                listOf(
+                    "Peak" to "${top.uvIndex.roundToInt()} at ${time.clock(top.time)}",
+                    "Sun protection" to if (exposed.isEmpty()) "Not needed" else "${time.clock(exposed.first().time)}\u2013${time.clock(exposed.last().time + 3600)}",
+                ),
+                bands = uvBands, marker = cur.uvIndex,
+                days = days.mapIndexed { i, d -> dayLabel(i, d.date) to "${d.uvMax.roundToInt()}" },
+            )
+        }
+        HomeCard.FeelsLike -> {
+            val feels = hours.map { it.feelsLike }
+            SheetData(
+                "Feels like", u.temp(cur.feelsLike),
+                times, feels, false, { WeatherPalette.temperature(it, palette) }, { u.temp(it) },
+                listOf(
+                    "Actual temperature" to u.temp(cur.temperature),
+                    "Humidity and wind" to "${cur.humidity}% \u00b7 ${u.wind(cur.windSpeed)}",
+                    "Warmest next 24h" to "${u.temp(next24.maxOf { it.feelsLike })} at ${time.clock(peak { it.feelsLike }.time)}",
+                    "Coolest next 24h" to "${u.temp(next24.minOf { it.feelsLike })} at ${time.clock(low { it.feelsLike }.time)}",
+                ),
+                second = hours.map { it.temperature },
+                days = days.mapIndexed { i, d -> dayLabel(i, d.date) to "${u.temp(d.tempMax)}\n${u.temp(d.tempMin)}" },
+            )
+        }
+        HomeCard.Pressure -> {
+            val past = bundle.past.takeLast(24)
+            val series = (past.map { it.pressure } + hours.map { it.pressure }).filter { it > 0 }
+            val ago = past.lastOrNull { it.time <= now - 3 * 3600 }?.pressure?.takeIf { it > 0 }
+            val diff = ago?.let { cur.pressure - it }
+            val trend = when {
+                diff == null -> "Not available yet"
+                diff >= 1 -> "Rising"
+                diff <= -1 -> "Falling"
+                else -> "Steady"
+            }
+            if (series.size < 2) return null
+            val offset = (past.size + hours.size) - series.size
+            SheetData(
+                "Pressure", u.pressure(cur.pressure),
+                (past + hours).map { it.time }.drop(offset), series, false, { PRESSURE_COLOR }, { u.pressure(it).substringBefore(' ') },
+                listOf(
+                    "Last 3 hours" to trend,
+                    "Highest next 24h" to u.pressure(next24.maxOf { it.pressure }),
+                    "Lowest next 24h" to u.pressure(next24.minOf { it.pressure }),
+                ),
+                nowIndex = (past.size - offset).coerceAtLeast(0),
+                bands = pressureBands, marker = cur.pressure,
+            )
+        }
+        HomeCard.Visibility -> SheetData(
+            "Visibility", u.visibility(cur.visibility),
+            times, hours.map { it.visibility }, false, { VISIBILITY_COLOR }, { u.visibility(it).substringBefore(' ') },
+            listOf(
+                "Best next 24h" to "${u.visibility(next24.maxOf { it.visibility })} at ${time.clock(peak { it.visibility }.time)}",
+                "Worst next 24h" to "${u.visibility(next24.minOf { it.visibility })} at ${time.clock(low { it.visibility }.time)}",
+            ),
+            bands = visibilityBands, marker = cur.visibility, floor = 0.0, ceiling = 25_000.0,
+        )
+        else -> null
+    }
+}
+
+private val WIND_COLOR = Color(0xFF22B8A0)
+private val RAIN_COLOR = Color(0xFF3D86DA)
+private val HUMID_COLOR = Color(0xFF5EA2F0)
+private val PRESSURE_COLOR = Color(0xFF8DA2C0)
+private val VISIBILITY_COLOR = Color(0xFF9AA7B5)
+
+private val windBands = listOf(
+    Band("Calm", 0.0, Color(0xFF8A93A0)), Band("Light", 2.0, Color(0xFF8FE6D2)), Band("Moderate", 20.0, Color(0xFF22B8A0)),
+    Band("Strong", 39.0, Color(0xFF0E7F86)), Band("Gale", 62.0, Color(0xFF7C5CD6)), Band("Storm", 89.0, Color(0xFFB03A6E)),
+)
+private val rainBands = listOf(
+    Band("None", 0.0, Color(0xFF8A93A0)), Band("Light", 0.1, Color(0xFF8FD0FF)), Band("Moderate", 2.5, Color(0xFF3D86DA)),
+    Band("Heavy", 7.6, Color(0xFF1F4FB8)), Band("Violent", 50.0, Color(0xFF7C3AED)),
+)
+private val humidityBands = listOf(
+    Band("Dry", 0.0, Color(0xFFE8B931)), Band("Comfortable", 30.0, Color(0xFF5DB075)),
+    Band("Humid", 60.0, Color(0xFF5EA2F0)), Band("Very humid", 80.0, Color(0xFF3D86DA)),
+)
+private val uvBands = listOf(
+    Band("Low", 0.0, Color(0xFF5DB075)), Band("Moderate", 3.0, Color(0xFFE8B931)), Band("High", 6.0, Color(0xFFF28C28)),
+    Band("Very high", 8.0, Color(0xFFE5484D)), Band("Extreme", 11.0, Color(0xFF9B59D0)),
+)
+private val pressureBands = listOf(
+    Band("Low", 0.0, Color(0xFF5EA2F0)), Band("Normal", 1005.0, Color(0xFF8FE6D2)), Band("High", 1022.0, Color(0xFFB4C2D4)),
+)
+private val visibilityBands = listOf(
+    Band("Fog", 0.0, Color(0xFF8A93A0)), Band("Mist", 1000.0, Color(0xFFB4C2D4)),
+    Band("Haze", 4000.0, Color(0xFF8FD0FF)), Band("Clear", 10000.0, Color(0xFF5EA2F0)),
+)

@@ -4,6 +4,9 @@ import android.app.Application
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.nimbus.domain.HomeCard
@@ -55,5 +58,18 @@ class ReorderTest {
     @Test fun longPressDragMovesTileSideways() {
         val saved = drag("card-Wind", 60f, 0f, 8)!!
         assertEquals(listOf(HomeCard.Humidity, HomeCard.Wind), saved.subList(saved.indexOf(HomeCard.Humidity), saved.indexOf(HomeCard.Humidity) + 2))
+    }
+
+    @Test fun tapOpensDetailSheet() {
+        compose.setContent {
+            NimbusTheme(true) {
+                CompositionLocalProvider(LocalFormats provides Formats(UnitFormatter(UnitSystem.Metric), true)) {
+                    WeatherPage(SampleData.rainy(), SampleData.NOW, refreshing = false, error = null, onRefresh = {})
+                }
+            }
+        }
+        compose.onNodeWithTag("card-Wind").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Gusts now").assertIsDisplayed()
     }
 }

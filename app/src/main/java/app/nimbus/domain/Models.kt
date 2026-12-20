@@ -35,6 +35,7 @@ data class WeatherBundle(
     val alerts: List<WeatherAlert> = emptyList(),
     val alertsSupported: Boolean = false,
     val yesterdayTemp: Double? = null,
+    val past: List<HourPoint> = emptyList(),
 )
 
 @Serializable
@@ -77,6 +78,10 @@ data class HourPoint(
     val windSpeed: Double,
     val uvIndex: Double,
     val windDirection: Int = 0,
+    val humidity: Int = 0,
+    val dewPoint: Double = 0.0,
+    val pressure: Double = 0.0,
+    val visibility: Double = 0.0,
 ) {
     val condition: Condition get() = Condition.fromWmo(weatherCode)
 }

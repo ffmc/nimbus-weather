@@ -34,6 +34,8 @@ import app.nimbus.ui.components.LocalFormats
 import app.nimbus.ui.home.HomeScaffold
 import app.nimbus.ui.home.WeatherPage
 import app.nimbus.ui.preview.SampleData
+import app.nimbus.domain.HomeCard
+import app.nimbus.ui.components.DetailSheetContent
 import app.nimbus.ui.theme.Nimbus
 import app.nimbus.ui.theme.NimbusTheme
 import app.nimbus.ui.theme.WeatherPalette
@@ -130,6 +132,34 @@ class ScreenshotTest {
         compose.setContent { Home(b.copy(current = b.current.copy(weatherCode = 0, isDay = true)), dark = false) }
         shoot("home_clear_day_light")
     }
+
+    private fun sheet(card: HomeCard) {
+        compose.setContent {
+            NimbusTheme(true) {
+                CompositionLocalProvider(LocalFormats provides formats) {
+                    androidx.compose.foundation.layout.Box(Modifier.background(Nimbus.colors.surface)) {
+                        DetailSheetContent(card, SampleData.rainy(), SampleData.NOW)
+                    }
+                }
+            }
+        }
+        shoot("sheet_${card.name.lowercase()}_dark")
+    }
+
+    @Config(qualifiers = "w400dp-h900dp-xxhdpi")
+    @Test fun sheetWind() = sheet(HomeCard.Wind)
+    @Config(qualifiers = "w400dp-h900dp-xxhdpi")
+    @Test fun sheetPrecipitation() = sheet(HomeCard.Precipitation)
+    @Config(qualifiers = "w400dp-h900dp-xxhdpi")
+    @Test fun sheetHumidity() = sheet(HomeCard.Humidity)
+    @Config(qualifiers = "w400dp-h900dp-xxhdpi")
+    @Test fun sheetUv() = sheet(HomeCard.Uv)
+    @Config(qualifiers = "w400dp-h900dp-xxhdpi")
+    @Test fun sheetFeelsLike() = sheet(HomeCard.FeelsLike)
+    @Config(qualifiers = "w400dp-h900dp-xxhdpi")
+    @Test fun sheetPressure() = sheet(HomeCard.Pressure)
+    @Config(qualifiers = "w400dp-h900dp-xxhdpi")
+    @Test fun sheetVisibility() = sheet(HomeCard.Visibility)
 
     @Test fun settingsDark() {
         compose.setContent {

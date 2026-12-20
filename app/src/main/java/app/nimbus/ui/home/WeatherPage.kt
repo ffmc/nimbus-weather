@@ -1,7 +1,13 @@
 package app.nimbus.ui.home
 
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.runtime.snapshotFlow
@@ -57,7 +63,9 @@ import app.nimbus.domain.WeatherBundle
 import app.nimbus.ui.components.AlertChip
 import app.nimbus.ui.components.AlertsSheet
 import app.nimbus.ui.components.DailyCard
+import app.nimbus.ui.components.DetailSheet
 import app.nimbus.ui.components.DetailTile
+import app.nimbus.ui.components.hasSheet
 import app.nimbus.ui.components.hasTile
 import app.nimbus.ui.components.HourlyCard
 import app.nimbus.ui.components.LocalFormats
@@ -89,6 +97,9 @@ fun WeatherPage(
     val time = remember(bundle.utcOffsetSeconds, f.is24h) { f.time(bundle) }
     val listState = rememberLazyGridState()
     var showAlerts by rememberSaveable(bundle.place.id) { mutableStateOf(false) }
+    var openTile by rememberSaveable(bundle.place.id) { mutableStateOf<HomeCard?>(null) }
+    var suppressClick by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val headerAlpha by remember {
         derivedStateOf {
             val header = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "header" }
@@ -114,6 +125,7 @@ fun WeatherPage(
         dragStart = layoutTop(card) ?: return
         fingerDelta = Offset.Zero
         dragging = card
+        suppressClick = true
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
     }
 
@@ -137,6 +149,7 @@ fun WeatherPage(
 
     fun endDrag() {
         dragging = null
+        scope.launch { delay(400); suppressClick = false }
         if (order != cardOrder) onCardOrder(order)
     }
 
@@ -183,6 +196,7 @@ fun WeatherPage(
                     Box(
                         Modifier
                             .testTag(cardKey(card))
+                            .clickable(enabled = hasSheet(card)) { if (!suppressClick) openTile = card }
                             .pointerInput(card) {
                                 detectDragGesturesAfterLongPress(
                                     onDragStart = { startDrag(card) },
@@ -209,6 +223,12 @@ fun WeatherPage(
                             HomeCard.Daily -> DailyCard(bundle, now, tenDays, onTenDays)
                             else -> DetailTile(card, bundle, now, Modifier.fillMaxWidth())
                         }
+                        if (hasSheet(card)) {
+                            Icon(
+                                Icons.Filled.KeyboardArrowRight, contentDescription = null, tint = c.textTertiary,
+                                modifier = Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 10.dp).size(20.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -216,6 +236,7 @@ fun WeatherPage(
         }
     }
 
+    openTile?.let { DetailSheet(it, bundle, now, onDismiss = { openTile = null }) }
     if (showAlerts) AlertsSheet(bundle.alerts, time, now, onDismiss = { showAlerts = false })
 }
 

@@ -21,6 +21,7 @@ data class Forecast(
     val hourly: List<HourPoint>,
     val daily: List<DayPoint>,
     val yesterdayTemp: Double? = null,
+    val past: List<HourPoint> = emptyList(),
 )
 
 class OpenMeteoApi(private val http: OkHttpClient, private val json: Json) {
@@ -100,7 +101,7 @@ class OpenMeteoApi(private val http: OkHttpClient, private val json: Json) {
             "weather_code,cloud_cover,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m," +
             "visibility,dew_point_2m,uv_index"
         const val HOURLY = "temperature_2m,apparent_temperature,precipitation_probability,precipitation," +
-            "weather_code,is_day,wind_speed_10m,wind_direction_10m,uv_index"
+            "weather_code,is_day,wind_speed_10m,wind_direction_10m,uv_index,relative_humidity_2m,dew_point_2m,pressure_msl,visibility"
         const val POLLEN = "alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,olive_pollen,ragweed_pollen"
         const val DAILY = "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max," +
             "precipitation_sum,sunrise,sunset,uv_index_max,wind_speed_10m_max,wind_direction_10m_dominant"
@@ -157,8 +158,26 @@ private class ForecastDto(
                     windSpeed = h.windSpeed.at(i),
                     uvIndex = h.uvIndex.at(i),
                     windDirection = h.windDirection.at(i).toInt(),
+                    humidity = h.humidity.at(i).toInt(),
+                    dewPoint = h.dewPoint.at(i),
+                    pressure = h.pressure.at(i),
+                    visibility = h.visibility.at(i),
                 )
-            }.filter { it.time >= hourStart },
+            }.let { all -> all.filter { it.time >= hourStart } },
+            past = h?.time.orEmpty().indices.filter { h!!.time!![it] < hourStart }.map { i ->
+                HourPoint(
+                    time = h!!.time!![i],
+                    temperature = h.temperature.at(i),
+                    feelsLike = h.apparent.at(i),
+                    precipProbability = 0,
+                    precipitation = h.precipitation.at(i),
+                    weatherCode = h.weatherCode.at(i).toInt(),
+                    isDay = true,
+                    windSpeed = h.windSpeed.at(i),
+                    uvIndex = 0.0,
+                    pressure = h.pressure.at(i),
+                )
+            },
             yesterdayTemp = h?.time.orEmpty().indexOf(hourStart - 86_400).takeIf { it >= 0 }?.let { h!!.temperature?.getOrNull(it) },
 
             daily = d?.time.orEmpty().mapIndexed { i, t ->
@@ -219,6 +238,10 @@ private class HourlyDto(
     @SerialName("wind_speed_10m") val windSpeed: List<Double?>? = null,
     @SerialName("wind_direction_10m") val windDirection: List<Double?>? = null,
     @SerialName("uv_index") val uvIndex: List<Double?>? = null,
+    @SerialName("relative_humidity_2m") val humidity: List<Double?>? = null,
+    @SerialName("dew_point_2m") val dewPoint: List<Double?>? = null,
+    @SerialName("pressure_msl") val pressure: List<Double?>? = null,
+    val visibility: List<Double?>? = null,
 )
 
 @Serializable

@@ -39,6 +39,10 @@ object SampleData {
                 isDay = hourOfDay in 8..17,
                 windSpeed = 18.0 + i % 5,
                 windDirection = 300,
+                humidity = 70 + (i * 3) % 20,
+                dewPoint = 9.0,
+                pressure = 1009.0 + i * 0.3,
+                visibility = 18000.0 - i * 150,
                 uvIndex = if (hourOfDay in 10..15) 2.0 else 0.0,
             )
         }
