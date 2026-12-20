@@ -66,6 +66,7 @@ fun DailyCard(bundle: WeatherBundle, now: Long, modifier: Modifier = Modifier) {
             DayRow(
                 day = day,
                 label = time.relativeDay(day.date + 12 * 3600, now),
+                dayNumber = time.dayOfMonth(day.date + 12 * 3600),
                 lo = lo,
                 hi = hi,
                 currentTemp = if (i == 0) bundle.current.temperature else null,
@@ -88,6 +89,7 @@ fun DailyCard(bundle: WeatherBundle, now: Long, modifier: Modifier = Modifier) {
 private fun DayRow(
     day: DayPoint,
     label: String,
+    dayNumber: Int,
     lo: Double,
     hi: Double,
     currentTemp: Double?,
@@ -104,7 +106,10 @@ private fun DayRow(
             .padding(horizontal = 18.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, style = MaterialTheme.typography.bodyLarge, color = c.text, modifier = Modifier.width(56.dp))
+        Column(Modifier.width(56.dp)) {
+            Text(label, style = MaterialTheme.typography.bodyLarge, color = c.text)
+            Text("$dayNumber", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+        }
         WeatherIcon(day.condition, isDay = true, modifier = Modifier.size(30.dp), animated = false)
         Text(
             if (day.precipProbability >= 10) "${day.precipProbability}%" else "",

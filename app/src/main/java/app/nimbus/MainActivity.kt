@@ -119,6 +119,7 @@ class MainActivity : ComponentActivity() {
                                 pagerState = pager,
                                 onOpenLocations = { screen = Screen.Locations },
                                 onOpenSettings = { screen = Screen.Settings },
+                                cardOrder = settings.cardOrder,
                                 onRequestPermission = {
                                     locationPermission.launch(
                                         arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION),
@@ -142,6 +143,7 @@ class MainActivity : ComponentActivity() {
                                 onBack = { screen = Screen.Home },
                                 onUnits = { scope.launch { graph.settings.setUnits(it) } },
                                 onTheme = { scope.launch { graph.settings.setTheme(it) } },
+                                onCardOrder = { scope.launch { graph.settings.setCardOrder(it) } },
                                 onRefresh = { minutes ->
                                     scope.launch {
                                         graph.settings.setRefreshMinutes(minutes)

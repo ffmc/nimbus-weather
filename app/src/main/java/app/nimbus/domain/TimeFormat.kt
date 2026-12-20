@@ -23,6 +23,8 @@ class TimeFormat(utcOffsetSeconds: Int, private val is24h: Boolean, private val 
     fun weekday(epoch: Long, short: Boolean = true): String =
         at(epoch).dayOfWeek.getDisplayName(if (short) TextStyle.SHORT else TextStyle.FULL, locale)
 
+    fun dayOfMonth(epoch: Long): Int = at(epoch).dayOfMonth
+
     fun dayOfYear(epoch: Long): Int = at(epoch).dayOfYear
 
     fun hourOfDay(epoch: Long): Int = at(epoch).hour

@@ -42,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.nimbus.domain.Condition
+import app.nimbus.domain.HomeCard
 import app.nimbus.domain.Place
 import app.nimbus.ui.icons.WeatherIcon
 import app.nimbus.ui.theme.Nimbus
@@ -66,6 +67,7 @@ fun HomeScreen(
     onOpenLocations: () -> Unit,
     onOpenSettings: () -> Unit,
     onRequestPermission: () -> Unit,
+    cardOrder: List<HomeCard>,
 ) {
     val saved by vm.saved.collectAsStateWithLifecycle()
     val current by vm.current.collectAsStateWithLifecycle()
@@ -108,6 +110,7 @@ fun HomeScreen(
                         refreshing = state.loading,
                         error = state.error,
                         onRefresh = { vm.refresh(place) },
+                        cardOrder = cardOrder,
                     )
                     state?.error != null -> Message(
                         title = "No forecast",

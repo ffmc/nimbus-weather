@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import app.nimbus.domain.HomeCard
 import app.nimbus.domain.Place
 import app.nimbus.domain.UnitSystem
 import kotlinx.coroutines.flow.Flow
@@ -22,6 +23,7 @@ data class Settings(
     val theme: ThemeMode = ThemeMode.System,
     val refreshMinutes: Int = 30,
     val alertNotifications: Boolean = true,
+    val cardOrder: List<HomeCard> = HomeCard.default,
 )
 
 private val Context.dataStore by preferencesDataStore(name = "nimbus")
@@ -34,6 +36,7 @@ class SettingsStore(private val context: Context) {
         val theme = stringPreferencesKey("theme")
         val refresh = intPreferencesKey("refresh_minutes")
         val alertNotifications = booleanPreferencesKey("alert_notifications")
+        val cardOrder = stringPreferencesKey("card_order")
         val places = stringPreferencesKey("saved_places")
         val lastLocation = stringPreferencesKey("last_location")
         val notifiedAlerts = stringSetPreferencesKey("notified_alerts")
@@ -45,6 +48,7 @@ class SettingsStore(private val context: Context) {
             theme = p[Keys.theme]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.System,
             refreshMinutes = p[Keys.refresh] ?: 30,
             alertNotifications = p[Keys.alertNotifications] ?: true,
+            cardOrder = HomeCard.parse(p[Keys.cardOrder]),
         )
     }
 
@@ -54,6 +58,8 @@ class SettingsStore(private val context: Context) {
     suspend fun setTheme(theme: ThemeMode) = store.edit { it[Keys.theme] = theme.name }
     suspend fun setRefreshMinutes(minutes: Int) = store.edit { it[Keys.refresh] = minutes }
     suspend fun setAlertNotifications(on: Boolean) = store.edit { it[Keys.alertNotifications] = on }
+
+    suspend fun setCardOrder(order: List<HomeCard>) = store.edit { it[Keys.cardOrder] = order.joinToString(",") { c -> c.name } }
 
     private val placeList = ListSerializer(Place.serializer())
 

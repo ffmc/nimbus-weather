@@ -18,6 +18,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -31,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import app.nimbus.data.Settings
 import app.nimbus.data.ThemeMode
+import app.nimbus.domain.HomeCard
 import app.nimbus.domain.UnitSystem
 import app.nimbus.ui.components.NimbusCard
 import app.nimbus.ui.components.SectionLabel
@@ -42,6 +45,7 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onUnits: (UnitSystem) -> Unit,
     onTheme: (ThemeMode) -> Unit,
+    onCardOrder: (List<HomeCard>) -> Unit,
     onRefresh: (Int) -> Unit,
     onAlerts: (Boolean) -> Unit,
 ) {
@@ -68,6 +72,21 @@ fun SettingsScreen(
                 )
                 Spacer(Modifier.height(8.dp))
                 Text("System follows your phone's dark mode setting.", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+            }
+            Group("Home cards") {
+                settings.cardOrder.forEachIndexed { i, card ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(card.label, style = MaterialTheme.typography.bodyMedium, color = c.text, modifier = Modifier.weight(1f))
+                        IconButton(
+                            onClick = { onCardOrder(settings.cardOrder.moved(i, i - 1)) },
+                            enabled = i > 0,
+                        ) { Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Move ${card.label} up", tint = if (i > 0) c.text else c.textTertiary) }
+                        IconButton(
+                            onClick = { onCardOrder(settings.cardOrder.moved(i, i + 1)) },
+                            enabled = i < settings.cardOrder.lastIndex,
+                        ) { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Move ${card.label} down", tint = if (i < settings.cardOrder.lastIndex) c.text else c.textTertiary) }
+                    }
+                }
             }
             Group("Widgets") {
                 Text("Refresh every", style = MaterialTheme.typography.bodyMedium, color = c.text)
@@ -108,6 +127,9 @@ fun SettingsScreen(
         }
     }
 }
+
+private fun <T> List<T>.moved(from: Int, to: Int): List<T> =
+    toMutableList().apply { add(to, removeAt(from)) }
 
 @Composable
 private fun Group(title: String, content: @Composable () -> Unit) {

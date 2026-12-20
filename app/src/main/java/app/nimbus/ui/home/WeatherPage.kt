@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import app.nimbus.domain.HomeCard
 import app.nimbus.domain.Summary
 import app.nimbus.domain.WeatherBundle
 import app.nimbus.ui.components.AlertBanner
@@ -51,6 +52,7 @@ fun WeatherPage(
     error: String?,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
+    cardOrder: List<HomeCard> = HomeCard.default,
 ) {
     val f = LocalFormats.current
     val time = remember(bundle.utcOffsetSeconds, f.is24h) { f.time(bundle) }
@@ -89,12 +91,16 @@ fun WeatherPage(
                     AlertBanner(bundle.alerts.first(), bundle.alerts.size - 1, time, now, onClick = { showAlerts = true })
                 }
             }
-            if (Summary.hasNextHourPrecip(bundle, now)) {
-                item(key = "nexthour") { NextHourCard(bundle, now) }
+            cardOrder.forEach { card ->
+                when (card) {
+                    HomeCard.NextHour -> if (Summary.hasNextHourPrecip(bundle, now)) {
+                        item(key = "nexthour") { NextHourCard(bundle, now) }
+                    }
+                    HomeCard.Hourly -> item(key = "hourly") { HourlyCard(bundle) }
+                    HomeCard.Daily -> item(key = "daily") { DailyCard(bundle, now) }
+                    HomeCard.Details -> item(key = "details") { DetailsSection(bundle, now) }
+                }
             }
-            item(key = "hourly") { HourlyCard(bundle) }
-            item(key = "daily") { DailyCard(bundle, now) }
-            item(key = "details") { DetailsSection(bundle, now) }
             item(key = "footer") { Footer(bundle, time.clock(bundle.fetchedAt)) }
         }
     }
@@ -131,6 +137,24 @@ private fun Header(bundle: WeatherBundle, now: Long, modifier: Modifier = Modifi
             style = MaterialTheme.typography.bodyLarge,
             color = c.textSecondary,
         )
+        if (today != null) {
+            Spacer(Modifier.height(14.dp))
+            Row(Modifier.fillMaxWidth()) {
+                TodayStat("Wind", u.wind(today.windMax), Modifier.weight(1f))
+                TodayStat("Rain", "${today.precipProbability}%", Modifier.weight(0.7f))
+                TodayStat("Humidity", "${cur.humidity}%", Modifier.weight(0.8f))
+                TodayStat("Precip.", u.precip(today.precipSum), Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun TodayStat(label: String, value: String, modifier: Modifier = Modifier) {
+    val c = Nimbus.colors
+    Column(modifier) {
+        Text(label, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+        Text(value, style = MaterialTheme.typography.titleMedium, color = c.text, maxLines = 1)
     }
 }
 

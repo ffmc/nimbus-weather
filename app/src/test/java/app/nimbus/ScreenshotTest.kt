@@ -111,6 +111,17 @@ class ScreenshotTest {
         shoot("full_page_light")
     }
 
+    @Test fun settingsDark() {
+        compose.setContent {
+            NimbusTheme(true) {
+                app.nimbus.ui.settings.SettingsScreen(
+                    app.nimbus.data.Settings(), {}, {}, {}, {}, {}, {},
+                )
+            }
+        }
+        shoot("settings_dark")
+    }
+
     // ---- widgets ----
 
     /** Wraps a Nimbus widget so it renders a fixed model instead of loading data. */
