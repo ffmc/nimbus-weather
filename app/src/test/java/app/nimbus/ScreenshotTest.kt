@@ -35,10 +35,7 @@ import app.nimbus.ui.preview.SampleData
 import app.nimbus.ui.theme.Nimbus
 import app.nimbus.ui.theme.NimbusTheme
 import app.nimbus.ui.theme.WeatherPalette
-import app.nimbus.widget.LargeWeatherWidget
-import app.nimbus.widget.MediumWeatherWidget
 import app.nimbus.widget.NimbusWidget
-import app.nimbus.widget.SmallWeatherWidget
 import app.nimbus.widget.WidgetModel
 import com.github.takahirom.roborazzi.captureRoboImage
 import kotlinx.coroutines.runBlocking
@@ -164,10 +161,13 @@ class ScreenshotTest {
         bmp.captureRoboImage("screenshots/$name.png")
     }
 
-    @Test fun widgetSmallLight() = widget("widget_small_light", SmallWeatherWidget(), 170, 170, false)
-    @Test fun widgetSmallDark() = widget("widget_small_dark", SmallWeatherWidget(), 170, 170, true)
-    @Test fun widgetMediumLight() = widget("widget_medium_light", MediumWeatherWidget(), 360, 170, false)
-    @Test fun widgetMediumDark() = widget("widget_medium_dark", MediumWeatherWidget(), 360, 170, true)
-    @Test fun widgetLargeLight() = widget("widget_large_light", LargeWeatherWidget(), 360, 380, false)
-    @Test fun widgetLargeDark() = widget("widget_large_dark", LargeWeatherWidget(), 360, 380, true)
+    @Test fun widgetSmallLight() = widget("widget_small_light", NimbusWidget(), 170, 170, false)
+    @Test fun widgetSmallDark() = widget("widget_small_dark", NimbusWidget(), 170, 170, true)
+    @Test fun widgetTallDark() = widget("widget_tall_dark", NimbusWidget(), 170, 380, true)
+    @Test fun widgetCompactDark() = widget("widget_compact_dark", NimbusWidget(), 330, 110, true)
+    @Test fun widgetMediumLight() = widget("widget_medium_light", NimbusWidget(), 360, 170, false)
+    @Test fun widgetMediumDark() = widget("widget_medium_dark", NimbusWidget(), 360, 170, true)
+    @Test fun widgetWideTallDark() = widget("widget_wide_tall_dark", NimbusWidget(), 360, 250, true)
+    @Test fun widgetLargeLight() = widget("widget_large_light", NimbusWidget(), 360, 380, false)
+    @Test fun widgetLargeDark() = widget("widget_large_dark", NimbusWidget(), 360, 380, true)
 }

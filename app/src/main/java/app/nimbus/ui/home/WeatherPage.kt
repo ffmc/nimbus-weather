@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -27,8 +28,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import app.nimbus.R
 import app.nimbus.domain.HomeCard
 import app.nimbus.domain.Summary
 import app.nimbus.domain.WeatherBundle
@@ -53,6 +56,8 @@ fun WeatherPage(
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
     cardOrder: List<HomeCard> = HomeCard.default,
+    tenDays: Boolean = false,
+    onTenDays: (Boolean) -> Unit = {},
 ) {
     val f = LocalFormats.current
     val time = remember(bundle.utcOffsetSeconds, f.is24h) { f.time(bundle) }
@@ -97,7 +102,7 @@ fun WeatherPage(
                         item(key = "nexthour") { NextHourCard(bundle, now) }
                     }
                     HomeCard.Hourly -> item(key = "hourly") { HourlyCard(bundle) }
-                    HomeCard.Daily -> item(key = "daily") { DailyCard(bundle, now) }
+                    HomeCard.Daily -> item(key = "daily") { DailyCard(bundle, now, tenDays, onTenDays) }
                     HomeCard.Details -> item(key = "details") { DetailsSection(bundle, now) }
                 }
             }
@@ -140,20 +145,21 @@ private fun Header(bundle: WeatherBundle, now: Long, modifier: Modifier = Modifi
         if (today != null) {
             Spacer(Modifier.height(14.dp))
             Row(Modifier.fillMaxWidth()) {
-                TodayStat("Wind", u.wind(today.windMax), Modifier.weight(1f))
-                TodayStat("Rain", "${today.precipProbability}%", Modifier.weight(0.7f))
-                TodayStat("Humidity", "${cur.humidity}%", Modifier.weight(0.8f))
-                TodayStat("Precip.", u.precip(today.precipSum), Modifier.weight(1f))
+                TodayStat(R.drawable.ic_wind, "Wind", u.wind(today.windMax), Modifier.weight(1f))
+                TodayStat(R.drawable.ic_rain, "Chance of rain", "${today.precipProbability}%", Modifier.weight(0.7f))
+                TodayStat(R.drawable.ic_humidity, "Humidity", "${cur.humidity}%", Modifier.weight(0.8f))
+                TodayStat(R.drawable.ic_precip, "Precipitation", u.precip(today.precipSum), Modifier.weight(1f))
             }
         }
     }
 }
 
 @Composable
-private fun TodayStat(label: String, value: String, modifier: Modifier = Modifier) {
+private fun TodayStat(icon: Int, label: String, value: String, modifier: Modifier = Modifier) {
     val c = Nimbus.colors
     Column(modifier) {
-        Text(label, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+        Icon(painterResource(icon), contentDescription = label, tint = c.textSecondary, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.height(4.dp))
         Text(value, style = MaterialTheme.typography.titleMedium, color = c.text, maxLines = 1)
     }
 }

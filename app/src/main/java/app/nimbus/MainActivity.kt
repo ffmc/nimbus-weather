@@ -120,6 +120,8 @@ class MainActivity : ComponentActivity() {
                                 onOpenLocations = { screen = Screen.Locations },
                                 onOpenSettings = { screen = Screen.Settings },
                                 cardOrder = settings.cardOrder,
+                                tenDays = settings.tenDays,
+                                onTenDays = { scope.launch { graph.settings.setTenDays(it) } },
                                 onRequestPermission = {
                                     locationPermission.launch(
                                         arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION),

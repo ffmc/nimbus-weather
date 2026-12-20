@@ -24,6 +24,7 @@ data class Settings(
     val refreshMinutes: Int = 30,
     val alertNotifications: Boolean = true,
     val cardOrder: List<HomeCard> = HomeCard.default,
+    val tenDays: Boolean = false,
 )
 
 private val Context.dataStore by preferencesDataStore(name = "nimbus")
@@ -37,6 +38,7 @@ class SettingsStore(private val context: Context) {
         val refresh = intPreferencesKey("refresh_minutes")
         val alertNotifications = booleanPreferencesKey("alert_notifications")
         val cardOrder = stringPreferencesKey("card_order")
+        val tenDays = booleanPreferencesKey("ten_days")
         val places = stringPreferencesKey("saved_places")
         val lastLocation = stringPreferencesKey("last_location")
         val notifiedAlerts = stringSetPreferencesKey("notified_alerts")
@@ -49,6 +51,7 @@ class SettingsStore(private val context: Context) {
             refreshMinutes = p[Keys.refresh] ?: 30,
             alertNotifications = p[Keys.alertNotifications] ?: true,
             cardOrder = HomeCard.parse(p[Keys.cardOrder]),
+            tenDays = p[Keys.tenDays] ?: false,
         )
     }
 
@@ -60,6 +63,8 @@ class SettingsStore(private val context: Context) {
     suspend fun setAlertNotifications(on: Boolean) = store.edit { it[Keys.alertNotifications] = on }
 
     suspend fun setCardOrder(order: List<HomeCard>) = store.edit { it[Keys.cardOrder] = order.joinToString(",") { c -> c.name } }
+
+    suspend fun setTenDays(on: Boolean) = store.edit { it[Keys.tenDays] = on }
 
     private val placeList = ListSerializer(Place.serializer())
 

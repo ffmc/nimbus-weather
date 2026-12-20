@@ -45,21 +45,21 @@ import app.nimbus.ui.icons.WeatherIcon
 import app.nimbus.ui.theme.Nimbus
 import app.nimbus.ui.theme.WeatherPalette
 
-/** Ten-day forecast: Dark Sky's range bars on a shared scale, with tap-to-expand details. */
+/** Five- or ten-day forecast: Dark Sky's range bars on a shared scale, with tap-to-expand details. */
 @Composable
-fun DailyCard(bundle: WeatherBundle, now: Long, modifier: Modifier = Modifier) {
+fun DailyCard(bundle: WeatherBundle, now: Long, tenDays: Boolean, onTenDays: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     val f = LocalFormats.current
     val time = f.time(bundle)
-    val days = bundle.daily
+    val days = bundle.daily.take(if (tenDays) 10 else 5)
     if (days.isEmpty()) return
     val lo = days.minOf { it.tempMin }
     val hi = days.maxOf { it.tempMax }
     var expanded by rememberSaveable(bundle.place.id) { mutableIntStateOf(-1) }
     NimbusCard(modifier, padding = 0.dp) {
         Column(Modifier.padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 6.dp)) {
-            SectionLabel("Next 10 days")
+            SectionLabel("Next ${days.size} days")
             Spacer(Modifier.height(6.dp))
-            Text(Summary.week(bundle, f.units, time), style = MaterialTheme.typography.titleMedium, color = Nimbus.colors.text)
+            Text(Summary.week(bundle.copy(daily = days), f.units, time), style = MaterialTheme.typography.titleMedium, color = Nimbus.colors.text)
         }
         days.forEachIndexed { i, day ->
             if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 18.dp), color = Nimbus.colors.divider)
@@ -81,7 +81,14 @@ fun DailyCard(bundle: WeatherBundle, now: Long, modifier: Modifier = Modifier) {
                 DayDetails(day, f.units, time.clock(day.sunrise), time.clock(day.sunset))
             }
         }
-        Spacer(Modifier.height(8.dp))
+        HorizontalDivider(Modifier.padding(horizontal = 18.dp), color = Nimbus.colors.divider)
+        Text(
+            if (tenDays) "Show 5 days" else "Show 10 days",
+            style = MaterialTheme.typography.labelLarge,
+            color = Nimbus.colors.precip,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().clickable { onTenDays(!tenDays) }.padding(vertical = 14.dp),
+        )
     }
 }
 

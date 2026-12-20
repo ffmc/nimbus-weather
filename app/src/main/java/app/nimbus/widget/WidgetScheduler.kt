@@ -40,9 +40,7 @@ object WidgetScheduler {
 
 object WidgetUpdater {
     suspend fun updateAll(context: Context) {
-        SmallWeatherWidget().updateAll(context)
-        MediumWeatherWidget().updateAll(context)
-        LargeWeatherWidget().updateAll(context)
+        NimbusWidget().updateAll(context)
     }
 }
 

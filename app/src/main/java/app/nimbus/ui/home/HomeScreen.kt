@@ -68,6 +68,8 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     onRequestPermission: () -> Unit,
     cardOrder: List<HomeCard>,
+    tenDays: Boolean,
+    onTenDays: (Boolean) -> Unit,
 ) {
     val saved by vm.saved.collectAsStateWithLifecycle()
     val current by vm.current.collectAsStateWithLifecycle()
@@ -111,6 +113,8 @@ fun HomeScreen(
                         error = state.error,
                         onRefresh = { vm.refresh(place) },
                         cardOrder = cardOrder,
+                        tenDays = tenDays,
+                        onTenDays = onTenDays,
                     )
                     state?.error != null -> Message(
                         title = "No forecast",
