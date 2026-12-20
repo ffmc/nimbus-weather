@@ -30,12 +30,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.nimbus.domain.UnitFormatter
 import app.nimbus.domain.Condition
 import app.nimbus.domain.Summary
 import app.nimbus.domain.WeatherBundle
 import app.nimbus.ui.icons.rememberIconPainter
 import app.nimbus.ui.theme.Inter
 import app.nimbus.ui.theme.Nimbus
+import app.nimbus.ui.theme.LocalTempPalette
 import app.nimbus.ui.theme.WeatherPalette
 
 private val COLUMN = 58.dp
@@ -46,19 +48,20 @@ private val COLUMN = 58.dp
  * scrolling canvas.
  */
 @Composable
-fun HourlyCard(bundle: WeatherBundle, modifier: Modifier = Modifier) {
+fun HourlyCard(bundle: WeatherBundle, now: Long, modifier: Modifier = Modifier) {
     val f = LocalFormats.current
     val time = f.time(bundle)
+    val upcoming = bundle.copy(hourly = bundle.hourly.filter { it.time + 3600 > now })
     NimbusCard(modifier, padding = 0.dp) {
         Box(Modifier.height(18.dp))
         Text(
-            Summary.day(bundle, time),
+            Summary.day(upcoming, time),
             style = MaterialTheme.typography.titleMedium,
             color = Nimbus.colors.text,
             modifier = Modifier.padding(horizontal = 18.dp),
         )
         Spacer(Modifier.height(12.dp))
-        HourlyTimeline(bundle)
+        HourlyTimeline(upcoming)
         Spacer(Modifier.height(14.dp))
     }
 }
@@ -71,16 +74,18 @@ fun HourlyTimeline(bundle: WeatherBundle, modifier: Modifier = Modifier) {
     val hours = bundle.hourly.take(24)
     if (hours.isEmpty()) return
     val painter = rememberIconPainter()
+    val palette = LocalTempPalette.current
     val measurer = rememberTextMeasurer()
     val bandLabel = TextStyle(fontFamily = Inter, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = c.textSecondary)
     val tempStyle = TextStyle(fontFamily = Inter, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = c.text)
     val popStyle = TextStyle(fontFamily = Inter, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = c.precip)
+    val popLowStyle = popStyle.copy(color = c.textTertiary)
     val windStyle = TextStyle(fontFamily = Inter, fontSize = 11.sp, color = c.textSecondary)
     val hourStyle = TextStyle(fontFamily = Inter, fontSize = 12.sp, color = c.textSecondary)
     val dayStyle = TextStyle(fontFamily = Inter, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.text)
 
     // Runs of the same condition, for the band and its labels.
-    val runs = remember(bundle.fetchedAt, hours.size) {
+    val runs = remember(bundle.fetchedAt, hours.firstOrNull()?.time, hours.size) {
         val out = mutableListOf<Triple<Int, Int, Condition>>()
         var start = 0
         for (i in 1..hours.size) {
@@ -147,13 +152,13 @@ fun HourlyTimeline(bundle: WeatherBundle, modifier: Modifier = Modifier) {
                     }
                 }
                 val gradient = Brush.horizontalGradient(
-                    hours.map { WeatherPalette.temperature(it.temperature) },
+                    hours.map { WeatherPalette.temperature(it.temperature, palette) },
                     startX = 0f, endX = totalW,
                 )
                 drawPath(path, gradient, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round))
                 pts.forEachIndexed { i, p ->
                     drawCircle(c.surface, 4.dp.toPx(), p)
-                    drawCircle(WeatherPalette.temperature(hours[i].temperature), 2.5.dp.toPx(), p)
+                    drawCircle(WeatherPalette.temperature(hours[i].temperature, palette), 2.5.dp.toPx(), p)
                     val t = measurer.measure("${temps[i]}°", tempStyle)
                     drawText(t, topLeft = Offset(p.x - t.size.width / 2 + 2.dp.toPx(), p.y - t.size.height - 6.dp.toPx()))
                 }
@@ -161,11 +166,9 @@ fun HourlyTimeline(bundle: WeatherBundle, modifier: Modifier = Modifier) {
                 // Hour labels (day name at midnight), chance of precipitation and wind.
                 hours.forEachIndexed { i, h ->
                     val cx = i * col + col / 2
-                    if (h.precipProbability >= 10) {
-                        val t = measurer.measure("${h.precipProbability}%", popStyle)
-                        drawText(t, topLeft = Offset(cx - t.size.width / 2, 164.dp.toPx()))
-                    }
-                    val wind = measurer.measure(f.units.wind(h.windSpeed), windStyle)
+                    val pop = measurer.measure("${h.precipProbability}%", if (h.precipProbability >= 20) popStyle else popLowStyle)
+                    drawText(pop, topLeft = Offset(cx - pop.size.width / 2, 164.dp.toPx()))
+                    val wind = measurer.measure("${UnitFormatter.arrow(h.windDirection)} ${f.units.wind(h.windSpeed)}", windStyle)
                     drawText(wind, topLeft = Offset(cx - wind.size.width / 2, 184.dp.toPx()))
                     val midnight = time.hourOfDay(h.time) == 0
                     val label = when {

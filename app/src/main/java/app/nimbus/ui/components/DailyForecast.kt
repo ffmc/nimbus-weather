@@ -43,6 +43,7 @@ import app.nimbus.domain.WeatherBundle
 import app.nimbus.domain.uvLabel
 import app.nimbus.ui.icons.WeatherIcon
 import app.nimbus.ui.theme.Nimbus
+import app.nimbus.ui.theme.LocalTempPalette
 import app.nimbus.ui.theme.WeatherPalette
 
 /** Five- or ten-day forecast: Dark Sky's range bars on a shared scale, with tap-to-expand details. */
@@ -152,6 +153,7 @@ private fun DayRow(
 @Composable
 fun RangeBar(min: Double, max: Double, lo: Double, hi: Double, current: Double?, modifier: Modifier = Modifier) {
     val c = Nimbus.colors
+    val palette = LocalTempPalette.current
     Canvas(modifier) {
         val h = 6.dp.toPx()
         val y = (size.height - h) / 2
@@ -162,7 +164,7 @@ fun RangeBar(min: Double, max: Double, lo: Double, hi: Double, current: Double?,
         val x1 = maxOf(x(max), x0 + h)
         drawRoundRect(
             Brush.horizontalGradient(
-                listOf(WeatherPalette.temperature(min), WeatherPalette.temperature(max)),
+                listOf(WeatherPalette.temperature(min, palette), WeatherPalette.temperature(max, palette)),
                 startX = x0, endX = x1,
             ),
             Offset(x0, y), Size(x1 - x0, h), CornerRadius(h / 2),

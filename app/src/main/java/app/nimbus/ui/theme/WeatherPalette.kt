@@ -1,9 +1,13 @@
 package app.nimbus.ui.theme
 
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import app.nimbus.domain.Condition
 import app.nimbus.domain.Severity
+import app.nimbus.domain.TempPalette
+
+val LocalTempPalette = compositionLocalOf { TempPalette.Current }
 
 /** Colours that carry weather meaning. Shared by the app UI and the widget bitmaps. */
 object WeatherPalette {
@@ -45,25 +49,15 @@ object WeatherPalette {
         }
     }
 
-    private val tempStops = listOf(
-        -15.0 to Color(0xFF8E7CF0),
-        -5.0 to Color(0xFF5A8DF0),
-        5.0 to Color(0xFF4FB6E8),
-        13.0 to Color(0xFF5DCBA5),
-        20.0 to Color(0xFFC9D157),
-        26.0 to Color(0xFFF5B240),
-        33.0 to Color(0xFFF2763C),
-        40.0 to Color(0xFFE0443A),
-    )
-
-    /** Colour for a temperature in °C, used for range bars. */
-    fun temperature(celsius: Double): Color {
-        if (celsius <= tempStops.first().first) return tempStops.first().second
-        if (celsius >= tempStops.last().first) return tempStops.last().second
-        val i = tempStops.indexOfLast { it.first <= celsius }
-        val (t0, c0) = tempStops[i]
-        val (t1, c1) = tempStops[i + 1]
-        return lerp(c0, c1, ((celsius - t0) / (t1 - t0)).toFloat())
+    /** Colour for a temperature in °C on the chosen scale, used for bars and curves. */
+    fun temperature(celsius: Double, palette: TempPalette): Color {
+        val stops = palette.stops
+        if (celsius <= stops.first().first) return Color(stops.first().second)
+        if (celsius >= stops.last().first) return Color(stops.last().second)
+        val i = stops.indexOfLast { it.first <= celsius }
+        val (t0, c0) = stops[i]
+        val (t1, c1) = stops[i + 1]
+        return lerp(Color(c0), Color(c1), ((celsius - t0) / (t1 - t0)).toFloat())
     }
 
     fun severity(s: Severity): Color = when (s) {

@@ -41,8 +41,10 @@ import app.nimbus.ui.home.HomeViewModel
 import app.nimbus.ui.locations.LocationsScreen
 import app.nimbus.ui.locations.LocationsViewModel
 import app.nimbus.ui.settings.SettingsScreen
+import app.nimbus.ui.theme.LocalTempPalette
 import app.nimbus.ui.theme.NimbusTheme
 import app.nimbus.widget.WidgetScheduler
+import app.nimbus.widget.WidgetUpdater
 import kotlinx.coroutines.launch
 
 private enum class Screen { Home, Locations, Settings }
@@ -75,7 +77,7 @@ class MainActivity : ComponentActivity() {
             }
 
             NimbusTheme(dark) {
-                CompositionLocalProvider(LocalFormats provides formats) {
+                CompositionLocalProvider(LocalFormats provides formats, LocalTempPalette provides settings.tempPalette) {
                     var screen by rememberSaveable { mutableStateOf(Screen.Home) }
                     val saved by home.saved.collectAsStateWithLifecycle()
                     val pager = rememberPagerState { 1 + saved.size }
@@ -122,6 +124,10 @@ class MainActivity : ComponentActivity() {
                                 cardOrder = settings.cardOrder,
                                 tenDays = settings.tenDays,
                                 onTenDays = { scope.launch { graph.settings.setTenDays(it) } },
+                                onCardOrder = { scope.launch { graph.settings.setCardOrder(it) } },
+                                hiddenCards = settings.hiddenCards,
+                                dismissedAlerts = settings.dismissedAlerts,
+                                onDismissAlerts = { scope.launch { graph.settings.dismissAlerts(it) } },
                                 onRequestPermission = {
                                     locationPermission.launch(
                                         arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION),
@@ -145,7 +151,14 @@ class MainActivity : ComponentActivity() {
                                 onBack = { screen = Screen.Home },
                                 onUnits = { scope.launch { graph.settings.setUnits(it) } },
                                 onTheme = { scope.launch { graph.settings.setTheme(it) } },
+                                onTempPalette = { palette ->
+                                    scope.launch {
+                                        graph.settings.setTempPalette(palette)
+                                        WidgetUpdater.updateAll(context)
+                                    }
+                                },
                                 onCardOrder = { scope.launch { graph.settings.setCardOrder(it) } },
+                                onCardHidden = { card, hidden -> scope.launch { graph.settings.setCardHidden(card, hidden) } },
                                 onRefresh = { minutes ->
                                     scope.launch {
                                         graph.settings.setRefreshMinutes(minutes)

@@ -13,6 +13,15 @@ class UnitFormatter(val system: UnitSystem) {
 
     fun temp(celsius: Double): String = "${tempValue(celsius)}°"
 
+    fun sinceYesterday(now: Double, yesterday: Double): String {
+        val d = tempValue(now) - tempValue(yesterday)
+        return when {
+            d == 0 -> "Same as yesterday"
+            d > 0 -> "$d° warmer than yesterday"
+            else -> "${-d}° colder than yesterday"
+        }
+    }
+
     fun windValue(kmh: Double): Int = (if (imperial) kmh * 0.621371 else kmh).roundToInt()
     val windUnit: String get() = if (imperial) "mph" else "km/h"
     fun wind(kmh: Double): String = "${windValue(kmh)} $windUnit"
@@ -38,6 +47,8 @@ class UnitFormatter(val system: UnitSystem) {
     companion object {
         private val compass = listOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
         fun direction(degrees: Int): String = compass[(((degrees % 360) + 360) % 360 + 22) / 45 % 8]
+        private val arrows = listOf("↑", "↗", "→", "↘", "↓", "↙", "←", "↖")
+        fun arrow(degrees: Int): String = arrows[((((degrees + 180) % 360) + 360) % 360 + 22) / 45 % 8]
     }
 }
 

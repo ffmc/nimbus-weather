@@ -1,5 +1,15 @@
 package app.nimbus.ui.home
 
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -35,7 +45,7 @@ import app.nimbus.R
 import app.nimbus.domain.HomeCard
 import app.nimbus.domain.Summary
 import app.nimbus.domain.WeatherBundle
-import app.nimbus.ui.components.AlertBanner
+import app.nimbus.ui.components.AlertChip
 import app.nimbus.ui.components.AlertsSheet
 import app.nimbus.ui.components.DailyCard
 import app.nimbus.ui.components.DetailsSection
@@ -58,6 +68,10 @@ fun WeatherPage(
     cardOrder: List<HomeCard> = HomeCard.default,
     tenDays: Boolean = false,
     onTenDays: (Boolean) -> Unit = {},
+    onCardOrder: (List<HomeCard>) -> Unit = {},
+    hiddenCards: Set<HomeCard> = emptySet(),
+    dismissedAlerts: Set<String> = emptySet(),
+    onDismissAlerts: (List<String>) -> Unit = {},
 ) {
     val f = LocalFormats.current
     val time = remember(bundle.utcOffsetSeconds, f.is24h) { f.time(bundle) }
@@ -70,6 +84,47 @@ fun WeatherPage(
         }
     }
     val c = Nimbus.colors
+
+    val haptics = LocalHapticFeedback.current
+    var order by remember(cardOrder) { mutableStateOf(cardOrder) }
+    var dragging by remember { mutableStateOf<HomeCard?>(null) }
+    var dragStartTop by remember { mutableFloatStateOf(0f) }
+    var fingerDelta by remember { mutableFloatStateOf(0f) }
+    var awaitingLayout by remember { mutableStateOf(false) }
+    LaunchedEffect(dragging) {
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.map { it.key } }.collect { awaitingLayout = false }
+    }
+
+    fun layoutTop(card: HomeCard): Float? =
+        listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == cardKey(card) }?.offset?.toFloat()
+
+    fun startDrag(card: HomeCard) {
+        dragStartTop = layoutTop(card) ?: return
+        fingerDelta = 0f
+        dragging = card
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+    }
+
+    // Swap with the neighbouring card the dragged card's centre has moved into; wait for the new layout before swapping again.
+    fun drag(dy: Float) {
+        fingerDelta += dy
+        val card = dragging ?: return
+        if (awaitingLayout) return
+        val items = listState.layoutInfo.visibleItemsInfo
+        val cur = items.firstOrNull { it.key == cardKey(card) } ?: return
+        val centre = dragStartTop + fingerDelta + cur.size / 2f
+        val target = items.firstOrNull {
+            it.key != cur.key && it.key.toString().startsWith("card-") && centre >= it.offset && centre <= it.offset + it.size
+        } ?: return
+        val to = HomeCard.valueOf(target.key.toString().removePrefix("card-"))
+        order = order.toMutableList().apply { add(indexOf(to), removeAt(indexOf(card))) }
+        awaitingLayout = true
+    }
+
+    fun endDrag() {
+        dragging = null
+        if (order != cardOrder) onCardOrder(order)
+    }
 
     PullToRefreshBox(isRefreshing = refreshing, onRefresh = onRefresh, modifier = modifier.fillMaxSize()) {
         LazyColumn(
@@ -91,19 +146,50 @@ fun WeatherPage(
                     )
                 }
             }
-            if (bundle.alerts.isNotEmpty()) {
+            val shownAlerts = bundle.alerts.filter { it.id !in dismissedAlerts }
+            if (shownAlerts.isNotEmpty()) {
                 item(key = "alerts") {
-                    AlertBanner(bundle.alerts.first(), bundle.alerts.size - 1, time, now, onClick = { showAlerts = true })
+                    AlertChip(
+                        shownAlerts.first(), shownAlerts.size - 1, time, now,
+                        onClick = { showAlerts = true },
+                        onDismiss = { onDismissAlerts(shownAlerts.map { it.id }) },
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
                 }
             }
-            cardOrder.forEach { card ->
-                when (card) {
-                    HomeCard.NextHour -> if (Summary.hasNextHourPrecip(bundle, now)) {
-                        item(key = "nexthour") { NextHourCard(bundle, now) }
+            order.forEach { card ->
+                if (card in hiddenCards) return@forEach
+                if (card == HomeCard.NextHour && !Summary.hasNextHourPrecip(bundle, now)) return@forEach
+                item(key = cardKey(card)) {
+                    val active = dragging == card
+                    Box(
+                        Modifier
+                            .testTag(cardKey(card))
+                            .pointerInput(card) {
+                                detectDragGesturesAfterLongPress(
+                                    onDragStart = { startDrag(card) },
+                                    onDrag = { change, amount -> change.consume(); drag(amount.y) },
+                                    onDragEnd = { endDrag() },
+                                    onDragCancel = { endDrag() },
+                                )
+                            }
+                            .then(
+                                if (active) {
+                                    Modifier.zIndex(1f).graphicsLayer {
+                                        translationY = dragStartTop + fingerDelta - (layoutTop(card) ?: dragStartTop)
+                                        scaleX = 1.02f
+                                        scaleY = 1.02f
+                                    }
+                                } else Modifier.animateItem(),
+                            ),
+                    ) {
+                        when (card) {
+                            HomeCard.NextHour -> NextHourCard(bundle, now)
+                            HomeCard.Hourly -> HourlyCard(bundle, now)
+                            HomeCard.Daily -> DailyCard(bundle, now, tenDays, onTenDays)
+                            HomeCard.Details -> DetailsSection(bundle, now)
+                        }
                     }
-                    HomeCard.Hourly -> item(key = "hourly") { HourlyCard(bundle) }
-                    HomeCard.Daily -> item(key = "daily") { DailyCard(bundle, now, tenDays, onTenDays) }
-                    HomeCard.Details -> item(key = "details") { DetailsSection(bundle, now) }
                 }
             }
             item(key = "footer") { Footer(bundle, time.clock(bundle.fetchedAt)) }
@@ -112,6 +198,8 @@ fun WeatherPage(
 
     if (showAlerts) AlertsSheet(bundle.alerts, time, now, onDismiss = { showAlerts = false })
 }
+
+private fun cardKey(card: HomeCard) = "card-${card.name}"
 
 @Composable
 private fun Header(bundle: WeatherBundle, now: Long, modifier: Modifier = Modifier) {
@@ -142,13 +230,17 @@ private fun Header(bundle: WeatherBundle, now: Long, modifier: Modifier = Modifi
             style = MaterialTheme.typography.bodyLarge,
             color = c.textSecondary,
         )
+        bundle.yesterdayTemp?.let {
+            Spacer(Modifier.height(2.dp))
+            Text(u.sinceYesterday(cur.temperature, it), style = MaterialTheme.typography.bodyLarge, color = c.textSecondary)
+        }
         if (today != null) {
             Spacer(Modifier.height(14.dp))
             Row(Modifier.fillMaxWidth()) {
-                TodayStat(R.drawable.ic_wind, "Wind", u.wind(today.windMax), Modifier.weight(1f))
-                TodayStat(R.drawable.ic_rain, "Chance of rain", "${today.precipProbability}%", Modifier.weight(0.7f))
-                TodayStat(R.drawable.ic_humidity, "Humidity", "${cur.humidity}%", Modifier.weight(0.8f))
+                TodayStat(R.drawable.ic_rain, "Chance of rain", "${today.precipProbability}%", Modifier.weight(0.8f))
                 TodayStat(R.drawable.ic_precip, "Precipitation", u.precip(today.precipSum), Modifier.weight(1f))
+                TodayStat(R.drawable.ic_wind, "Wind", u.wind(today.windMax), Modifier.weight(1f))
+                TodayStat(R.drawable.ic_humidity, "Humidity", "${cur.humidity}%", Modifier.weight(0.8f))
             }
         }
     }

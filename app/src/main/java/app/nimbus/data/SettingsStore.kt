@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import app.nimbus.domain.HomeCard
 import app.nimbus.domain.Place
+import app.nimbus.domain.TempPalette
 import app.nimbus.domain.UnitSystem
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -25,6 +26,9 @@ data class Settings(
     val alertNotifications: Boolean = true,
     val cardOrder: List<HomeCard> = HomeCard.default,
     val tenDays: Boolean = false,
+    val tempPalette: TempPalette = TempPalette.Current,
+    val hiddenCards: Set<HomeCard> = emptySet(),
+    val dismissedAlerts: Set<String> = emptySet(),
 )
 
 private val Context.dataStore by preferencesDataStore(name = "nimbus")
@@ -39,6 +43,9 @@ class SettingsStore(private val context: Context) {
         val alertNotifications = booleanPreferencesKey("alert_notifications")
         val cardOrder = stringPreferencesKey("card_order")
         val tenDays = booleanPreferencesKey("ten_days")
+        val tempPalette = stringPreferencesKey("temp_palette")
+        val hiddenCards = stringSetPreferencesKey("hidden_cards")
+        val dismissedAlerts = stringSetPreferencesKey("dismissed_alerts")
         val places = stringPreferencesKey("saved_places")
         val lastLocation = stringPreferencesKey("last_location")
         val notifiedAlerts = stringSetPreferencesKey("notified_alerts")
@@ -52,6 +59,9 @@ class SettingsStore(private val context: Context) {
             alertNotifications = p[Keys.alertNotifications] ?: true,
             cardOrder = HomeCard.parse(p[Keys.cardOrder]),
             tenDays = p[Keys.tenDays] ?: false,
+            tempPalette = p[Keys.tempPalette]?.let { runCatching { TempPalette.valueOf(it) }.getOrNull() } ?: TempPalette.Current,
+            hiddenCards = p[Keys.hiddenCards].orEmpty().mapNotNull { n -> HomeCard.entries.firstOrNull { it.name == n } }.toSet(),
+            dismissedAlerts = p[Keys.dismissedAlerts].orEmpty(),
         )
     }
 
@@ -64,7 +74,17 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setCardOrder(order: List<HomeCard>) = store.edit { it[Keys.cardOrder] = order.joinToString(",") { c -> c.name } }
 
+    suspend fun setTempPalette(palette: TempPalette) = store.edit { it[Keys.tempPalette] = palette.name }
     suspend fun setTenDays(on: Boolean) = store.edit { it[Keys.tenDays] = on }
+
+    suspend fun setCardHidden(card: HomeCard, hidden: Boolean) = store.edit { p ->
+        val old = p[Keys.hiddenCards].orEmpty()
+        p[Keys.hiddenCards] = if (hidden) old + card.name else old - card.name
+    }
+
+    suspend fun dismissAlerts(ids: Collection<String>) = store.edit { p ->
+        p[Keys.dismissedAlerts] = (p[Keys.dismissedAlerts].orEmpty() + ids).toList().takeLast(100).toSet()
+    }
 
     private val placeList = ListSerializer(Place.serializer())
 

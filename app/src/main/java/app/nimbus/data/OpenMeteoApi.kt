@@ -20,6 +20,7 @@ data class Forecast(
     val minutely: List<MinutePoint>,
     val hourly: List<HourPoint>,
     val daily: List<DayPoint>,
+    val yesterdayTemp: Double? = null,
 )
 
 class OpenMeteoApi(private val http: OkHttpClient, private val json: Json) {
@@ -32,6 +33,7 @@ class OpenMeteoApi(private val http: OkHttpClient, private val json: Json) {
             .addQueryParameter("timeformat", "unixtime")
             .addQueryParameter("forecast_days", "10")
             .addQueryParameter("forecast_hours", "48")
+            .addQueryParameter("past_hours", "24")
             .addQueryParameter("forecast_minutely_15", "8")
             .addQueryParameter("current", CURRENT)
             .addQueryParameter("minutely_15", "precipitation")
@@ -47,7 +49,7 @@ class OpenMeteoApi(private val http: OkHttpClient, private val json: Json) {
         val url = "https://air-quality-api.open-meteo.com/v1/air-quality".toHttpUrl().newBuilder()
             .addQueryParameter("latitude", "%.4f".format(Locale.US, lat))
             .addQueryParameter("longitude", "%.4f".format(Locale.US, lon))
-            .addQueryParameter("current", "european_aqi,us_aqi,pm2_5,pm10,ozone,nitrogen_dioxide")
+            .addQueryParameter("current", "european_aqi,us_aqi,pm2_5,pm10,ozone,nitrogen_dioxide,$POLLEN")
             .build()
         return parseAirQuality(http.getString(url))
     }
@@ -61,6 +63,10 @@ class OpenMeteoApi(private val http: OkHttpClient, private val json: Json) {
             pm10 = c.pm10,
             ozone = c.ozone,
             no2 = c.no2,
+            pollen = mapOf(
+                "Alder" to c.alder, "Birch" to c.birch, "Grass" to c.grass,
+                "Mugwort" to c.mugwort, "Olive" to c.olive, "Ragweed" to c.ragweed,
+            ).mapNotNull { (k, v) -> v?.let { k to it } }.toMap(),
         )
     }
 
@@ -94,7 +100,8 @@ class OpenMeteoApi(private val http: OkHttpClient, private val json: Json) {
             "weather_code,cloud_cover,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m," +
             "visibility,dew_point_2m,uv_index"
         const val HOURLY = "temperature_2m,apparent_temperature,precipitation_probability,precipitation," +
-            "weather_code,is_day,wind_speed_10m,uv_index"
+            "weather_code,is_day,wind_speed_10m,wind_direction_10m,uv_index"
+        const val POLLEN = "alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,olive_pollen,ragweed_pollen"
         const val DAILY = "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max," +
             "precipitation_sum,sunrise,sunset,uv_index_max,wind_speed_10m_max,wind_direction_10m_dominant"
     }
@@ -115,6 +122,7 @@ private class ForecastDto(
         val h = hourly
         val d = daily
         val m = minutely
+        val hourStart = c.time - c.time % 3600
         return Forecast(
             utcOffsetSeconds = utcOffsetSeconds,
             current = CurrentConditions(
@@ -148,8 +156,11 @@ private class ForecastDto(
                     isDay = h.isDay.at(i, 1.0) > 0.5,
                     windSpeed = h.windSpeed.at(i),
                     uvIndex = h.uvIndex.at(i),
+                    windDirection = h.windDirection.at(i).toInt(),
                 )
-            },
+            }.filter { it.time >= hourStart },
+            yesterdayTemp = h?.time.orEmpty().indexOf(hourStart - 86_400).takeIf { it >= 0 }?.let { h!!.temperature?.getOrNull(it) },
+
             daily = d?.time.orEmpty().mapIndexed { i, t ->
                 DayPoint(
                     date = t,
@@ -206,6 +217,7 @@ private class HourlyDto(
     @SerialName("weather_code") val weatherCode: List<Double?>? = null,
     @SerialName("is_day") val isDay: List<Double?>? = null,
     @SerialName("wind_speed_10m") val windSpeed: List<Double?>? = null,
+    @SerialName("wind_direction_10m") val windDirection: List<Double?>? = null,
     @SerialName("uv_index") val uvIndex: List<Double?>? = null,
 )
 
@@ -235,6 +247,12 @@ private class AirCurrentDto(
     val pm10: Double? = null,
     val ozone: Double? = null,
     @SerialName("nitrogen_dioxide") val no2: Double? = null,
+    @SerialName("alder_pollen") val alder: Double? = null,
+    @SerialName("birch_pollen") val birch: Double? = null,
+    @SerialName("grass_pollen") val grass: Double? = null,
+    @SerialName("mugwort_pollen") val mugwort: Double? = null,
+    @SerialName("olive_pollen") val olive: Double? = null,
+    @SerialName("ragweed_pollen") val ragweed: Double? = null,
 )
 
 @Serializable

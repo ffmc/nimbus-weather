@@ -55,6 +55,7 @@ class WeatherRepository(
             minutely = forecast.minutely,
             hourly = forecast.hourly,
             daily = forecast.daily,
+            yesterdayTemp = forecast.yesterdayTemp,
             air = air.await(),
             alerts = alertList.orEmpty(),
             alertsSupported = supported && alertList != null,

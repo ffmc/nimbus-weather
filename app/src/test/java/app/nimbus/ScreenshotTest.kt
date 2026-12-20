@@ -112,7 +112,7 @@ class ScreenshotTest {
         compose.setContent {
             NimbusTheme(true) {
                 app.nimbus.ui.settings.SettingsScreen(
-                    app.nimbus.data.Settings(), {}, {}, {}, {}, {}, {},
+                    app.nimbus.data.Settings(), {}, {}, {}, {}, {}, { _, _ -> }, {}, {},
                 )
             }
         }
@@ -130,13 +130,13 @@ class ScreenshotTest {
     }
 
     @OptIn(ExperimentalGlanceRemoteViewsApi::class)
-    private fun widget(name: String, inner: NimbusWidget, w: Int, h: Int, dark: Boolean) {
+    private fun widget(name: String, inner: NimbusWidget, w: Int, h: Int, dark: Boolean, palette: app.nimbus.domain.TempPalette = app.nimbus.domain.TempPalette.Current) {
         if (dark) RuntimeEnvironment.setQualifiers("+night")
         val context = ApplicationProvider.getApplicationContext<Context>()
         val bundle = SampleData.rainy()
         val model = WidgetModel(
             bundle, SampleData.NOW + 60, UnitFormatter(UnitSystem.Metric),
-            TimeFormat(bundle.utcOffsetSeconds, true, Locale.UK),
+            TimeFormat(bundle.utcOffsetSeconds, true, Locale.UK), palette,
         )
         val views = runBlocking { Fixed(inner, model).compose(context, size = DpSize(w.dp, h.dp)) }
         val density = context.resources.displayMetrics.density
@@ -161,10 +161,12 @@ class ScreenshotTest {
         bmp.captureRoboImage("screenshots/$name.png")
     }
 
+    @Test fun widgetMediumSunsetDark() = widget("widget_medium_sunset_dark", NimbusWidget(), 360, 170, true, app.nimbus.domain.TempPalette.Sunset)
     @Test fun widgetSmallLight() = widget("widget_small_light", NimbusWidget(), 170, 170, false)
     @Test fun widgetSmallDark() = widget("widget_small_dark", NimbusWidget(), 170, 170, true)
     @Test fun widgetTallDark() = widget("widget_tall_dark", NimbusWidget(), 170, 380, true)
     @Test fun widgetCompactDark() = widget("widget_compact_dark", NimbusWidget(), 330, 110, true)
+    @Test fun widgetCompactLowDark() = widget("widget_compact_low_dark", NimbusWidget(), 330, 90, true)
     @Test fun widgetMediumLight() = widget("widget_medium_light", NimbusWidget(), 360, 170, false)
     @Test fun widgetMediumDark() = widget("widget_medium_dark", NimbusWidget(), 360, 170, true)
     @Test fun widgetWideTallDark() = widget("widget_wide_tall_dark", NimbusWidget(), 360, 250, true)

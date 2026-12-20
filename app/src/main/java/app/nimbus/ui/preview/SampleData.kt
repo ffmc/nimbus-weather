@@ -38,6 +38,7 @@ object SampleData {
                 weatherCode = code,
                 isDay = hourOfDay in 8..17,
                 windSpeed = 18.0 + i % 5,
+                windDirection = 300,
                 uvIndex = if (hourOfDay in 10..15) 2.0 else 0.0,
             )
         }
@@ -70,7 +71,7 @@ object SampleData {
             },
             hourly = hourly,
             daily = daily,
-            air = AirQuality(europeanAqi = 18, usAqi = 22, pm25 = 4.2, pm10 = 9.0, ozone = 61.0, no2 = 8.0),
+            air = AirQuality(europeanAqi = 18, usAqi = 22, pm25 = 4.2, pm10 = 9.0, ozone = 61.0, no2 = 8.0, pollen = mapOf("Grass" to 34.0, "Birch" to 12.0, "Alder" to 3.0)),
             alerts = listOf(
                 WeatherAlert(
                     id = "pt-1", event = "Yellow rain warning",
@@ -81,6 +82,7 @@ object SampleData {
                 ),
             ),
             alertsSupported = true,
+            yesterdayTemp = 10.0,
         )
     }
 

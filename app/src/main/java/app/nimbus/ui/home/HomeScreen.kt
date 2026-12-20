@@ -70,6 +70,10 @@ fun HomeScreen(
     cardOrder: List<HomeCard>,
     tenDays: Boolean,
     onTenDays: (Boolean) -> Unit,
+    onCardOrder: (List<HomeCard>) -> Unit,
+    hiddenCards: Set<HomeCard>,
+    dismissedAlerts: Set<String>,
+    onDismissAlerts: (List<String>) -> Unit,
 ) {
     val saved by vm.saved.collectAsStateWithLifecycle()
     val current by vm.current.collectAsStateWithLifecycle()
@@ -115,6 +119,10 @@ fun HomeScreen(
                         cardOrder = cardOrder,
                         tenDays = tenDays,
                         onTenDays = onTenDays,
+                        onCardOrder = onCardOrder,
+                        hiddenCards = hiddenCards,
+                        dismissedAlerts = dismissedAlerts,
+                        onDismissAlerts = onDismissAlerts,
                     )
                     state?.error != null -> Message(
                         title = "No forecast",

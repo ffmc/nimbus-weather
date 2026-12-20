@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -18,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Icon
@@ -30,10 +32,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import app.nimbus.data.Settings
 import app.nimbus.data.ThemeMode
 import app.nimbus.domain.HomeCard
+import app.nimbus.domain.TempPalette
 import app.nimbus.domain.UnitSystem
 import app.nimbus.ui.components.NimbusCard
 import app.nimbus.ui.components.SectionLabel
@@ -45,7 +50,9 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onUnits: (UnitSystem) -> Unit,
     onTheme: (ThemeMode) -> Unit,
+    onTempPalette: (TempPalette) -> Unit,
     onCardOrder: (List<HomeCard>) -> Unit,
+    onCardHidden: (HomeCard, Boolean) -> Unit,
     onRefresh: (Int) -> Unit,
     onAlerts: (Boolean) -> Unit,
 ) {
@@ -73,10 +80,39 @@ fun SettingsScreen(
                 Spacer(Modifier.height(8.dp))
                 Text("System follows your phone's dark mode setting.", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
             }
+            Group("Temperature colours") {
+                TempPalette.entries.forEach { palette ->
+                    val selected = palette == settings.tempPalette
+                    Row(
+                        Modifier.fillMaxWidth().clickable { onTempPalette(palette) }.padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            Modifier
+                                .width(96.dp)
+                                .height(16.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Brush.horizontalGradient(palette.stops.map { Color(it.second) })),
+                        )
+                        Text(
+                            palette.label,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (selected) c.text else c.textSecondary,
+                            modifier = Modifier.weight(1f).padding(start = 14.dp),
+                        )
+                        if (selected) Icon(Icons.Filled.Check, contentDescription = "Selected", tint = c.precip)
+                    }
+                }
+            }
             Group("Home cards") {
                 settings.cardOrder.forEachIndexed { i, card ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(card.label, style = MaterialTheme.typography.bodyMedium, color = c.text, modifier = Modifier.weight(1f))
+                        Switch(
+                            checked = card !in settings.hiddenCards,
+                            onCheckedChange = { onCardHidden(card, !it) },
+                            colors = SwitchDefaults.colors(checkedTrackColor = c.precip),
+                        )
                         IconButton(
                             onClick = { onCardOrder(settings.cardOrder.moved(i, i - 1)) },
                             enabled = i > 0,

@@ -82,6 +82,7 @@ fun DetailsSection(bundle: WeatherBundle, now: Long, modifier: Modifier = Modifi
                 }
             },
         )
+        bundle.air?.pollen?.takeIf { it.isNotEmpty() }?.let { PollenTile(it) }
         TileRow(
             {
                 val diff = cur.feelsLike - cur.temperature
@@ -125,6 +126,28 @@ fun DetailsSection(bundle: WeatherBundle, now: Long, modifier: Modifier = Modifi
         )
         if (today != null && today.sunrise > 0) SunCard(bundle, now)
         MoonCard(now)
+    }
+}
+
+@Composable
+private fun PollenTile(pollen: Map<String, Double>) {
+    val top = pollen.maxOf { it.value }
+    val level = when {
+        top < 1 -> "None"
+        top < 10 -> "Low"
+        top < 50 -> "Moderate"
+        top < 200 -> "High"
+        else -> "Very high"
+    }
+    val note = pollen.entries.filter { it.value >= 1 }.sortedByDescending { it.value }.take(3)
+        .joinToString(" · ") { "${it.key} ${it.value.roundToInt()}" }
+        .let { if (it.isEmpty()) "No pollen detected" else "$it grains/m³" }
+    Tile("Pollen", level, note, Modifier.fillMaxWidth()) {
+        LinearMeter(
+            (top / 200).toFloat(),
+            listOf(WeatherPalette.aqi(10), WeatherPalette.aqi(30), WeatherPalette.aqi(50), WeatherPalette.aqi(70), WeatherPalette.aqi(90), WeatherPalette.aqi(120)),
+            marker = true,
+        )
     }
 }
 
