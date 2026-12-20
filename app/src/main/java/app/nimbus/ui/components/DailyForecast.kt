@@ -27,6 +27,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.painterResource
+import androidx.compose.material3.Icon
+import app.nimbus.R
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
@@ -188,15 +191,15 @@ private fun DayDetails(day: DayPoint, units: UnitFormatter, sunrise: String, sun
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         listOf(
-            "Precip" to units.precip(day.precipSum),
-            "Wind" to "${units.wind(day.windMax)} ${UnitFormatter.direction(day.windDirection)}",
-            "UV" to "${day.uvMax.toInt()} ${uvLabel(day.uvMax)}",
-            "Sun" to "$sunrise–$sunset",
-        ).forEach { (k, v) ->
-            Column(Modifier.padding(end = 6.dp)) {
-                Text(k.uppercase(), style = MaterialTheme.typography.labelSmall, color = c.textTertiary)
-                Spacer(Modifier.height(2.dp))
-                Text(v, style = MaterialTheme.typography.bodySmall, color = c.text)
+            R.drawable.ic_precip to units.precip(day.precipSum),
+            R.drawable.ic_wind to "${units.wind(day.windMax)} ${UnitFormatter.direction(day.windDirection)}",
+            R.drawable.ic_uv to "${day.uvMax.toInt()}",
+            R.drawable.ic_sunrise to "$sunrise–$sunset",
+        ).forEach { (icon, v) ->
+            Row(Modifier.padding(end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(painterResource(icon), contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(v, style = MaterialTheme.typography.bodySmall, color = c.text, maxLines = 1)
             }
         }
     }

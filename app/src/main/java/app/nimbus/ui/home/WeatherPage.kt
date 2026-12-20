@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -42,7 +43,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import app.nimbus.R
 import app.nimbus.domain.HomeCard
@@ -223,18 +228,13 @@ private fun Header(bundle: WeatherBundle, now: Long, modifier: Modifier = Modifi
     val today = bundle.daily.firstOrNull()
     Column(modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp, top = 12.dp, bottom = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
+            Column(Modifier.weight(1f)) {
                 Text(u.temp(cur.temperature), style = MaterialTheme.typography.displayLarge, color = c.text)
-                Text(
-                    "/${u.temp(cur.feelsLike)}",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = c.textSecondary,
-                    modifier = Modifier.padding(start = 4.dp, bottom = 20.dp),
-                )
+                Text("Feels like ${u.temp(cur.feelsLike)}", style = MaterialTheme.typography.bodyLarge, color = c.textSecondary)
             }
             WeatherIcon(cur.condition, cur.isDay, Modifier.size(116.dp))
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(10.dp))
         // When precipitation is coming, the next-hour card carries the sentence; the header names the sky.
         val headline = if (Summary.hasNextHourPrecip(bundle, now)) "${cur.condition.label}." else Summary.nextHour(bundle, now)
         Text(headline, style = MaterialTheme.typography.headlineSmall, color = c.text)
@@ -243,18 +243,22 @@ private fun Header(bundle: WeatherBundle, now: Long, modifier: Modifier = Modifi
             Text(u.sinceYesterday(cur.temperature, it), style = MaterialTheme.typography.bodyLarge, color = c.textSecondary)
         }
         if (today != null) {
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(20.dp))
             val rain = listOf(c.textSecondary, Color(0xFF8FD0FF), Color(0xFF3D86DA), Color(0xFF1F4FB8))
             val wind = listOf(c.textSecondary, Color(0xFF8FE6D2), Color(0xFF22B8A0), Color(0xFF0E7F86))
             val palette = LocalTempPalette.current
             val (precipValue, precipUnit) = u.precip(today.precipSum).split(' ').let { it[0] to it.getOrElse(1) { "" } }
-            Row(Modifier.fillMaxWidth()) {
-                TodayStat(R.drawable.ic_high, "High", u.temp(today.tempMax), null, WeatherPalette.temperature(today.tempMax, palette), Modifier.weight(1f))
-                TodayStat(R.drawable.ic_low, "Low", u.temp(today.tempMin), null, WeatherPalette.temperature(today.tempMin, palette), Modifier.weight(1f))
-                TodayStat(R.drawable.ic_rain, "Chance of rain", "${today.precipProbability}%", null, rain[Notable.rainChance(today.precipProbability)], Modifier.weight(1f))
-                TodayStat(R.drawable.ic_precip, "Precipitation", precipValue, precipUnit, rain[Notable.rainAmount(today.precipSum)], Modifier.weight(1f))
-                TodayStat(R.drawable.ic_wind, "Wind", "${u.windValue(today.windMax)}", u.windUnit, wind[Notable.wind(today.windMax)], Modifier.weight(1f))
-                TodayStat(R.drawable.ic_humidity, "Humidity", "${cur.humidity}%", null, c.textSecondary, Modifier.weight(1f))
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Row(Modifier.fillMaxWidth()) {
+                    TodayStat(R.drawable.ic_high, "High", u.temp(today.tempMax), null, WeatherPalette.temperature(today.tempMax, palette), Modifier.weight(1f))
+                    TodayStat(R.drawable.ic_low, "Low", u.temp(today.tempMin), null, WeatherPalette.temperature(today.tempMin, palette), Modifier.weight(1f))
+                    TodayStat(R.drawable.ic_humidity, "Humidity", "${cur.humidity}%", null, c.textSecondary, Modifier.weight(1f))
+                }
+                Row(Modifier.fillMaxWidth()) {
+                    TodayStat(R.drawable.ic_rain, "Chance of rain", "${today.precipProbability}%", null, rain[Notable.rainChance(today.precipProbability)], Modifier.weight(1f))
+                    TodayStat(R.drawable.ic_precip, "Precipitation", precipValue, precipUnit, rain[Notable.rainAmount(today.precipSum)], Modifier.weight(1f))
+                    TodayStat(R.drawable.ic_wind, "Wind", "${u.windValue(today.windMax)}", u.windUnit, wind[Notable.wind(today.windMax)], Modifier.weight(1f))
+                }
             }
         }
     }
@@ -263,11 +267,18 @@ private fun Header(bundle: WeatherBundle, now: Long, modifier: Modifier = Modifi
 @Composable
 private fun TodayStat(icon: Int, label: String, value: String, unit: String?, tint: Color, modifier: Modifier = Modifier) {
     val c = Nimbus.colors
-    Column(modifier) {
-        Icon(painterResource(icon), contentDescription = label, tint = tint, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.height(4.dp))
-        Text(value, style = MaterialTheme.typography.titleMedium, color = c.text, maxLines = 1)
-        Text(unit ?: " ", style = MaterialTheme.typography.labelSmall, color = c.textSecondary, maxLines = 1)
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Icon(painterResource(icon), contentDescription = label, tint = tint, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(10.dp))
+        Text(
+            buildAnnotatedString {
+                append(value)
+                if (unit != null) withStyle(SpanStyle(fontSize = 13.sp, color = c.textSecondary)) { append(" $unit") }
+            },
+            style = MaterialTheme.typography.titleMedium,
+            color = c.text,
+            maxLines = 1,
+        )
     }
 }
 

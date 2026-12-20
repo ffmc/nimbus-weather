@@ -12,6 +12,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -106,6 +108,13 @@ class ScreenshotTest {
     @Test fun fullPageLight() {
         compose.setContent { Home(SampleData.rainy(), dark = false) }
         shoot("full_page_light")
+    }
+
+    @Config(qualifiers = "w400dp-h2900dp-xxhdpi")
+    @Test fun dayDetailsDark() {
+        compose.setContent { Home(SampleData.rainy(), dark = true) }
+        compose.onNodeWithText("Mon").performClick()
+        shoot("day_details_dark")
     }
 
     @Test fun settingsDark() {

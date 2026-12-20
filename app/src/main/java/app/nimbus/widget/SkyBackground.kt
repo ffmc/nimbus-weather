@@ -1,7 +1,6 @@
 package app.nimbus.widget
 
 import android.graphics.Bitmap
-import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
@@ -11,56 +10,16 @@ import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
 import android.graphics.Shader
 import app.nimbus.domain.Condition
-import java.util.Random
-import kotlin.math.min
 
-/** Widget background drawn as a bitmap (Glance has no gradients): a sky that follows the weather, with sun, moon, stars, clouds and precipitation. */
+/** Widget background as a bitmap (Glance has no gradients): a plain diagonal gradient coloured by the current weather. */
 object SkyBackground {
 
-    fun bitmap(w: Int, h: Int, corner: Float, condition: Condition, isDay: Boolean, seed: Long): Bitmap {
+    fun bitmap(w: Int, h: Int, corner: Float, condition: Condition, isDay: Boolean): Bitmap {
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
-        val rnd = Random(seed)
-        val (top, bottom) = gradient(condition, isDay)
+        val (from, to) = gradient(condition, isDay)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        p.shader = LinearGradient(0f, 0f, 0f, h.toFloat(), top, bottom, Shader.TileMode.CLAMP)
-        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
-        p.shader = null
-
-        val clearish = condition == Condition.Clear || condition == Condition.MostlyClear || condition == Condition.PartlyCloudy
-        val u = min(w, h).toFloat()
-        if (!isDay && clearish) stars(c, p, rnd, w, h, if (condition == Condition.PartlyCloudy) 0.5f else 1f)
-
-        val cloudColor = when {
-            !isDay && clearish -> 0xFFB6C2DC.toInt()
-            !isDay -> 0xFF8E9BB0.toInt()
-            condition.isPrecip -> 0xFF2B374A.toInt()
-            condition == Condition.Cloudy || condition == Condition.Fog -> 0xFF8C9DB0.toInt()
-            else -> 0xFFE6EEF8.toInt()
-        }
-        when (condition) {
-            Condition.Clear -> {}
-            Condition.MostlyClear -> cloud(c, p, w * 0.62f, h * 0.30f, u * 0.55f, cloudColor, 0.4f)
-            Condition.PartlyCloudy -> {
-                cloud(c, p, w * 0.70f, h * 0.30f, u * 0.75f, cloudColor, 0.4f)
-                cloud(c, p, w * 0.93f, h * 0.46f, u * 0.55f, cloudColor, 0.35f)
-            }
-            Condition.Fog -> fog(c, p, w, h)
-            else -> {
-                val dark = condition.isPrecip
-                val n = 5
-                for (i in 0 until n) {
-                    cloud(c, p, w * (0.08f + 0.9f * i / (n - 1)) + rnd.nextInt(30), h * (0.05f + 0.1f * rnd.nextFloat()), u * (0.7f + 0.3f * rnd.nextFloat()), cloudColor, if (dark) 0.55f else 0.45f)
-                }
-            }
-        }
-        if (condition.isPrecip) {
-            val snow = condition == Condition.Snow || condition == Condition.HeavySnow
-            if (snow) flakes(c, p, rnd, w, h, if (condition == Condition.HeavySnow) 1.8f else 1f)
-            else rain(c, p, rnd, w, h, if (condition == Condition.HeavyRain || condition == Condition.Thunderstorm) 1.7f else 1f)
-        }
-
-        p.shader = LinearGradient(0f, h * 0.45f, 0f, h.toFloat(), 0x00000000, 0x40000000, Shader.TileMode.CLAMP)
+        p.shader = LinearGradient(0f, 0f, w.toFloat(), h.toFloat(), from, to, Shader.TileMode.CLAMP)
         c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
         p.shader = null
 
@@ -70,7 +29,6 @@ object SkyBackground {
         }
         p.xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
         c.drawPath(outside, p)
-        p.xfermode = null
         return bmp
     }
 
@@ -92,61 +50,4 @@ object SkyBackground {
         Condition.Thunderstorm -> 0xFF14131F.toInt() to 0xFF38364E.toInt()
         else -> 0xFF111A2B.toInt() to 0xFF34435A.toInt()
     }
-
-    private fun stars(c: Canvas, p: Paint, rnd: Random, w: Int, h: Int, density: Float) {
-        val n = (w * h / 9000f * density).toInt()
-        repeat(n) {
-            p.color = 0xFFFFFFFF.toInt()
-            p.alpha = 50 + rnd.nextInt(90)
-            c.drawCircle(rnd.nextFloat() * w, rnd.nextFloat() * h * 0.8f, 0.8f + rnd.nextFloat() * 1.6f, p)
-        }
-        p.alpha = 255
-    }
-
-    private fun cloud(c: Canvas, p: Paint, x: Float, y: Float, size: Float, color: Int, alpha: Float) {
-        val r = size * 0.22f
-        p.color = color
-        p.alpha = (alpha * 255).toInt()
-        p.maskFilter = BlurMaskFilter(r * 0.22f, BlurMaskFilter.Blur.NORMAL)
-        c.drawCircle(x - r * 1.5f, y + r * 0.35f, r * 0.75f, p)
-        c.drawCircle(x - r * 0.55f, y - r * 0.25f, r * 1.05f, p)
-        c.drawCircle(x + r * 0.55f, y - r * 0.05f, r * 0.9f, p)
-        c.drawCircle(x + r * 1.5f, y + r * 0.35f, r * 0.7f, p)
-        c.drawRoundRect(RectF(x - r * 2.1f, y + r * 0.1f, x + r * 2.1f, y + r * 1.05f), r * 0.5f, r * 0.5f, p)
-        p.maskFilter = null
-        p.alpha = 255
-    }
-
-    private fun fog(c: Canvas, p: Paint, w: Int, h: Int) {
-        for (i in 0 until 4) {
-            val y = h * (0.2f + 0.2f * i)
-            p.shader = LinearGradient(0f, y - 18f, 0f, y + 18f, intArrayOf(0x00FFFFFF, 0x40FFFFFF, 0x00FFFFFF), null, Shader.TileMode.CLAMP)
-            c.drawRect(0f, y - 18f, w.toFloat(), y + 18f, p)
-        }
-        p.shader = null
-    }
-
-    private fun rain(c: Canvas, p: Paint, rnd: Random, w: Int, h: Int, density: Float) {
-        p.color = 0xFFCFE4FF.toInt()
-        p.alpha = 70
-        p.strokeWidth = 2.2f
-        p.strokeCap = Paint.Cap.ROUND
-        repeat((w * h / 3200f * density).toInt()) {
-            val x = rnd.nextFloat() * w
-            val y = h * 0.2f + rnd.nextFloat() * h * 0.8f
-            val len = 18f + rnd.nextFloat() * 18f
-            c.drawLine(x, y, x - len * 0.28f, y + len, p)
-        }
-        p.alpha = 255
-    }
-
-    private fun flakes(c: Canvas, p: Paint, rnd: Random, w: Int, h: Int, density: Float) {
-        p.color = 0xFFFFFFFF.toInt()
-        repeat((w * h / 5000f * density).toInt()) {
-            p.alpha = 110 + rnd.nextInt(120)
-            c.drawCircle(rnd.nextFloat() * w, h * 0.2f + rnd.nextFloat() * h * 0.8f, 1.6f + rnd.nextFloat() * 2.4f, p)
-        }
-        p.alpha = 255
-    }
-
 }

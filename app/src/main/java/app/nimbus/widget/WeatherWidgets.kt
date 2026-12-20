@@ -186,7 +186,7 @@ class NimbusWidget : GlanceAppWidget() {
         val cur = model?.bundle?.current
         val sky = SkyBackground.bitmap(
             (size.width.value * 2).toInt().coerceAtLeast(2), (size.height.value * 2).toInt().coerceAtLeast(2), 48f,
-            cur?.condition ?: Condition.PartlyCloudy, cur?.isDay ?: true, model?.bundle?.place?.id.hashCode().toLong(),
+            cur?.condition ?: Condition.PartlyCloudy, cur?.isDay ?: true,
         )
         Box(GlanceModifier.fillMaxSize().clickable(actionStartActivity<MainActivity>())) {
             Image(ImageProvider(sky), contentDescription = null, contentScale = ContentScale.FillBounds, modifier = GlanceModifier.fillMaxSize())

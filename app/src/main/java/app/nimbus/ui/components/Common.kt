@@ -39,8 +39,8 @@ fun NimbusCard(
     Column(
         modifier
             .clip(CardShape)
-            .background(c.surface.copy(alpha = if (c.isDark) 0.82f else 0.9f))
-            .border(1.dp, c.divider.copy(alpha = if (c.isDark) 0.7f else 0.9f), CardShape)
+            .background(c.surface.copy(alpha = if (c.isDark) 0.95f else 0.9f))
+            .border(1.dp, c.divider.copy(alpha = if (c.isDark) 1f else 0.9f), CardShape)
             .padding(padding),
         content = content,
     )
