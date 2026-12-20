@@ -17,6 +17,8 @@ import androidx.compose.ui.unit.sp
 import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.LocalSize
@@ -72,6 +74,8 @@ class WidgetModel(
     val time: TimeFormat,
     val palette: TempPalette = TempPalette.Current,
 ) {
+    fun with(units: UnitFormatter, palette: TempPalette) = WidgetModel(bundle, now, units, time, palette)
+
     val hours: List<HourPoint> = bundle.hourly.filter { it.time + 3600 > now }
     val days: List<DayPoint> = bundle.daily.filter { it.date + 86400 > now }
 
@@ -168,7 +172,12 @@ class NimbusWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val model = WidgetData.load(context)
-        provideContent { Frame(model) }
+        val settings = context.graph.settings
+        provideContent {
+            val current by settings.settings.collectAsState(initial = null)
+            val s = current
+            Frame(if (model != null && s != null) model.with(UnitFormatter(s.units), s.tempPalette) else model)
+        }
     }
 
     @Composable
@@ -217,7 +226,7 @@ private const val ICON_ROW = 24
 private const val VALUE_ROW = 22
 private const val CHART_HEIGHT = 152
 private const val DAY_ROW = 28
-private const val LEFT_WIDTH = 112
+private const val LEFT_WIDTH = 120
 
 private fun valueRowFor(chartHeight: Int) = if (chartHeight >= 120) VALUE_ROW else 19
 
@@ -269,10 +278,10 @@ private fun CurrentColumn(m: WidgetModel, modifier: GlanceModifier, inner: Int, 
                 MeasureIcon(R.drawable.ic_rain, W.precip, 14)
                 Spacer(GlanceModifier.width(3.dp))
                 Text("${t.precipProbability}%", style = W.style(13, W.precip), maxLines = 1)
-                Spacer(GlanceModifier.width(5.dp))
+                Spacer(GlanceModifier.width(4.dp))
                 MeasureIcon(R.drawable.ic_precip, W.precip, 14)
-                Spacer(GlanceModifier.width(3.dp))
-                Text(m.units.precip(t.precipSum), style = W.style(13, W.precip), maxLines = 1)
+                Spacer(GlanceModifier.width(2.dp))
+                Text(m.units.precipCompact(t.precipSum), style = W.style(13, W.precip), maxLines = 1)
             }
         }
     }
@@ -395,7 +404,7 @@ private fun Content(m: WidgetModel) {
     val withDays = inner >= 262
     val chartHeight = if (withDays) CHART_HEIGHT else inner
     val showWind = inner >= 170
-    val count = ((size.width.value - 32 - LEFT_WIDTH - (if (showWind) 18 else 0)) / 40).toInt().coerceIn(3, 6)
+    val count = ((size.width.value - 32 - LEFT_WIDTH - (if (showWind) 18 else 0)) / 40).toInt().coerceIn(3, 5)
     val top = if (withDays) GlanceModifier.fillMaxWidth().height(CHART_HEIGHT.dp) else GlanceModifier.fillMaxSize()
     Column(GlanceModifier.fillMaxSize()) {
         Row(top) {

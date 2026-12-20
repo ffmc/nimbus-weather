@@ -3,7 +3,7 @@ package app.nimbus.ui.home
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -21,8 +21,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -37,23 +39,28 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.nimbus.R
 import app.nimbus.domain.HomeCard
+import app.nimbus.domain.Notable
+import app.nimbus.domain.Severity
 import app.nimbus.domain.Summary
 import app.nimbus.domain.WeatherBundle
 import app.nimbus.ui.components.AlertChip
 import app.nimbus.ui.components.AlertsSheet
 import app.nimbus.ui.components.DailyCard
-import app.nimbus.ui.components.DetailsSection
+import app.nimbus.ui.components.DetailTile
+import app.nimbus.ui.components.hasTile
 import app.nimbus.ui.components.HourlyCard
 import app.nimbus.ui.components.LocalFormats
 import app.nimbus.ui.components.NextHourCard
 import app.nimbus.ui.icons.WeatherIcon
 import app.nimbus.ui.theme.Nimbus
+import app.nimbus.ui.theme.WeatherPalette
 
 /** The scrolling forecast for one place. Stateless apart from scroll and sheet state. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -75,7 +82,7 @@ fun WeatherPage(
 ) {
     val f = LocalFormats.current
     val time = remember(bundle.utcOffsetSeconds, f.is24h) { f.time(bundle) }
-    val listState = rememberLazyListState()
+    val listState = rememberLazyGridState()
     var showAlerts by rememberSaveable(bundle.place.id) { mutableStateOf(false) }
     val headerAlpha by remember {
         derivedStateOf {
@@ -88,33 +95,35 @@ fun WeatherPage(
     val haptics = LocalHapticFeedback.current
     var order by remember(cardOrder) { mutableStateOf(cardOrder) }
     var dragging by remember { mutableStateOf<HomeCard?>(null) }
-    var dragStartTop by remember { mutableFloatStateOf(0f) }
-    var fingerDelta by remember { mutableFloatStateOf(0f) }
+    var dragStart by remember { mutableStateOf(Offset.Zero) }
+    var fingerDelta by remember { mutableStateOf(Offset.Zero) }
     var awaitingLayout by remember { mutableStateOf(false) }
     LaunchedEffect(dragging) {
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.map { it.key } }.collect { awaitingLayout = false }
     }
 
-    fun layoutTop(card: HomeCard): Float? =
-        listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == cardKey(card) }?.offset?.toFloat()
+    fun layoutTop(card: HomeCard): Offset? =
+        listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == cardKey(card) }?.offset?.let { Offset(it.x.toFloat(), it.y.toFloat()) }
 
     fun startDrag(card: HomeCard) {
-        dragStartTop = layoutTop(card) ?: return
-        fingerDelta = 0f
+        dragStart = layoutTop(card) ?: return
+        fingerDelta = Offset.Zero
         dragging = card
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
     }
 
-    // Swap with the neighbouring card the dragged card's centre has moved into; wait for the new layout before swapping again.
-    fun drag(dy: Float) {
-        fingerDelta += dy
+    // Swap with the card the dragged card's centre has moved over; wait for the new layout before swapping again.
+    fun drag(delta: Offset) {
+        fingerDelta += delta
         val card = dragging ?: return
         if (awaitingLayout) return
         val items = listState.layoutInfo.visibleItemsInfo
         val cur = items.firstOrNull { it.key == cardKey(card) } ?: return
-        val centre = dragStartTop + fingerDelta + cur.size / 2f
+        val centre = dragStart + fingerDelta + Offset(cur.size.width / 2f, cur.size.height / 2f)
         val target = items.firstOrNull {
-            it.key != cur.key && it.key.toString().startsWith("card-") && centre >= it.offset && centre <= it.offset + it.size
+            it.key != cur.key && it.key.toString().startsWith("card-") &&
+                centre.x >= it.offset.x && centre.x <= it.offset.x + it.size.width &&
+                centre.y >= it.offset.y && centre.y <= it.offset.y + it.size.height
         } ?: return
         val to = HomeCard.valueOf(target.key.toString().removePrefix("card-"))
         order = order.toMutableList().apply { add(indexOf(to), removeAt(indexOf(card))) }
@@ -127,17 +136,19 @@ fun WeatherPage(
     }
 
     PullToRefreshBox(isRefreshing = refreshing, onRefresh = onRefresh, modifier = modifier.fillMaxSize()) {
-        LazyColumn(
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item(key = "header") {
+            item(key = "header", span = { GridItemSpan(maxLineSpan) }) {
                 Header(bundle, now, Modifier.graphicsLayer { alpha = headerAlpha; translationY = (1 - headerAlpha) * 60f })
             }
             if (error != null) {
-                item(key = "error") {
+                item(key = "error", span = { GridItemSpan(maxLineSpan) }) {
                     Text(
                         "$error Showing the forecast from ${time.clock(bundle.fetchedAt)}.",
                         style = MaterialTheme.typography.bodySmall,
@@ -148,7 +159,7 @@ fun WeatherPage(
             }
             val shownAlerts = bundle.alerts.filter { it.id !in dismissedAlerts }
             if (shownAlerts.isNotEmpty()) {
-                item(key = "alerts") {
+                item(key = "alerts", span = { GridItemSpan(maxLineSpan) }) {
                     AlertChip(
                         shownAlerts.first(), shownAlerts.size - 1, time, now,
                         onClick = { showAlerts = true },
@@ -160,7 +171,8 @@ fun WeatherPage(
             order.forEach { card ->
                 if (card in hiddenCards) return@forEach
                 if (card == HomeCard.NextHour && !Summary.hasNextHourPrecip(bundle, now)) return@forEach
-                item(key = cardKey(card)) {
+                if (!hasTile(card, bundle)) return@forEach
+                item(key = cardKey(card), span = { GridItemSpan(if (card.full) maxLineSpan else 1) }) {
                     val active = dragging == card
                     Box(
                         Modifier
@@ -168,7 +180,7 @@ fun WeatherPage(
                             .pointerInput(card) {
                                 detectDragGesturesAfterLongPress(
                                     onDragStart = { startDrag(card) },
-                                    onDrag = { change, amount -> change.consume(); drag(amount.y) },
+                                    onDrag = { change, amount -> change.consume(); drag(amount) },
                                     onDragEnd = { endDrag() },
                                     onDragCancel = { endDrag() },
                                 )
@@ -176,7 +188,9 @@ fun WeatherPage(
                             .then(
                                 if (active) {
                                     Modifier.zIndex(1f).graphicsLayer {
-                                        translationY = dragStartTop + fingerDelta - (layoutTop(card) ?: dragStartTop)
+                                        val pos = layoutTop(card) ?: dragStart
+                                        translationX = dragStart.x + fingerDelta.x - pos.x
+                                        translationY = dragStart.y + fingerDelta.y - pos.y
                                         scaleX = 1.02f
                                         scaleY = 1.02f
                                     }
@@ -187,12 +201,12 @@ fun WeatherPage(
                             HomeCard.NextHour -> NextHourCard(bundle, now)
                             HomeCard.Hourly -> HourlyCard(bundle, now)
                             HomeCard.Daily -> DailyCard(bundle, now, tenDays, onTenDays)
-                            HomeCard.Details -> DetailsSection(bundle, now)
+                            else -> DetailTile(card, bundle, now, Modifier.fillMaxWidth())
                         }
                     }
                 }
             }
-            item(key = "footer") { Footer(bundle, time.clock(bundle.fetchedAt)) }
+            item(key = "footer", span = { GridItemSpan(maxLineSpan) }) { Footer(bundle, time.clock(bundle.fetchedAt)) }
         }
     }
 
@@ -209,50 +223,50 @@ private fun Header(bundle: WeatherBundle, now: Long, modifier: Modifier = Modifi
     val today = bundle.daily.firstOrNull()
     Column(modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp, top = 12.dp, bottom = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                u.temp(cur.temperature),
-                style = MaterialTheme.typography.displayLarge,
-                color = c.text,
-                modifier = Modifier.weight(1f),
-            )
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
+                Text(u.temp(cur.temperature), style = MaterialTheme.typography.displayLarge, color = c.text)
+                Text(
+                    "/${u.temp(cur.feelsLike)}",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = c.textSecondary,
+                    modifier = Modifier.padding(start = 4.dp, bottom = 20.dp),
+                )
+            }
             WeatherIcon(cur.condition, cur.isDay, Modifier.size(116.dp))
         }
         Spacer(Modifier.height(4.dp))
         // When precipitation is coming, the next-hour card carries the sentence; the header names the sky.
         val headline = if (Summary.hasNextHourPrecip(bundle, now)) "${cur.condition.label}." else Summary.nextHour(bundle, now)
         Text(headline, style = MaterialTheme.typography.headlineSmall, color = c.text)
-        Spacer(Modifier.height(6.dp))
-        Text(
-            buildString {
-                append("Feels like ${u.temp(cur.feelsLike)}")
-                if (today != null) append("  ·  H ${u.temp(today.tempMax)}  L ${u.temp(today.tempMin)}")
-            },
-            style = MaterialTheme.typography.bodyLarge,
-            color = c.textSecondary,
-        )
         bundle.yesterdayTemp?.let {
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(6.dp))
             Text(u.sinceYesterday(cur.temperature, it), style = MaterialTheme.typography.bodyLarge, color = c.textSecondary)
         }
         if (today != null) {
             Spacer(Modifier.height(14.dp))
+            val warm = listOf(c.textSecondary, WeatherPalette.severity(Severity.Moderate), WeatherPalette.severity(Severity.Severe), WeatherPalette.severity(Severity.Extreme))
+            val cold = listOf(c.textSecondary, Color(0xFF7CC4FF), Color(0xFF4C9BFF), Color(0xFF8A7CFF))
+            val (precipValue, precipUnit) = u.precip(today.precipSum).split(' ').let { it[0] to it.getOrElse(1) { "" } }
             Row(Modifier.fillMaxWidth()) {
-                TodayStat(R.drawable.ic_rain, "Chance of rain", "${today.precipProbability}%", Modifier.weight(0.8f))
-                TodayStat(R.drawable.ic_precip, "Precipitation", u.precip(today.precipSum), Modifier.weight(1f))
-                TodayStat(R.drawable.ic_wind, "Wind", u.wind(today.windMax), Modifier.weight(1f))
-                TodayStat(R.drawable.ic_humidity, "Humidity", "${cur.humidity}%", Modifier.weight(0.8f))
+                TodayStat(R.drawable.ic_rain, "Chance of rain", "${today.precipProbability}%", null, if (Notable.rainChance(today.precipProbability) > 0) c.precip else c.textSecondary, Modifier.weight(1f))
+                TodayStat(R.drawable.ic_precip, "Precipitation", precipValue, precipUnit, warm[Notable.rainAmount(today.precipSum)], Modifier.weight(1f))
+                TodayStat(R.drawable.ic_wind, "Wind", "${u.windValue(today.windMax)}", u.windUnit, warm[Notable.wind(today.windMax)], Modifier.weight(1f))
+                TodayStat(R.drawable.ic_humidity, "Humidity", "${cur.humidity}%", null, c.textSecondary, Modifier.weight(1f))
+                TodayStat(R.drawable.ic_high, "High", u.temp(today.tempMax), null, warm[Notable.heat(today.tempMax)], Modifier.weight(1f))
+                TodayStat(R.drawable.ic_low, "Low", u.temp(today.tempMin), null, cold[Notable.cold(today.tempMin)], Modifier.weight(1f))
             }
         }
     }
 }
 
 @Composable
-private fun TodayStat(icon: Int, label: String, value: String, modifier: Modifier = Modifier) {
+private fun TodayStat(icon: Int, label: String, value: String, unit: String?, tint: Color, modifier: Modifier = Modifier) {
     val c = Nimbus.colors
     Column(modifier) {
-        Icon(painterResource(icon), contentDescription = label, tint = c.textSecondary, modifier = Modifier.size(18.dp))
+        Icon(painterResource(icon), contentDescription = label, tint = tint, modifier = Modifier.size(20.dp))
         Spacer(Modifier.height(4.dp))
         Text(value, style = MaterialTheme.typography.titleMedium, color = c.text, maxLines = 1)
+        Text(unit ?: " ", style = MaterialTheme.typography.labelSmall, color = c.textSecondary, maxLines = 1)
     }
 }
 

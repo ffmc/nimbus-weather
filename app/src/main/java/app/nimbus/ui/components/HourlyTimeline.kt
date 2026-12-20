@@ -54,13 +54,6 @@ fun HourlyCard(bundle: WeatherBundle, now: Long, modifier: Modifier = Modifier) 
     val upcoming = bundle.copy(hourly = bundle.hourly.filter { it.time + 3600 > now })
     NimbusCard(modifier, padding = 0.dp) {
         Box(Modifier.height(18.dp))
-        Text(
-            Summary.day(upcoming, time),
-            style = MaterialTheme.typography.titleMedium,
-            color = Nimbus.colors.text,
-            modifier = Modifier.padding(horizontal = 18.dp),
-        )
-        Spacer(Modifier.height(12.dp))
         HourlyTimeline(upcoming)
         Spacer(Modifier.height(14.dp))
     }

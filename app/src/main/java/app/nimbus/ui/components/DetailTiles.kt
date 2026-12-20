@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.unit.dp
+import app.nimbus.domain.HomeCard
 import app.nimbus.domain.MoonPhase
 import app.nimbus.domain.UnitFormatter
 import app.nimbus.domain.WeatherBundle
@@ -41,96 +42,89 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
+fun hasTile(card: HomeCard, bundle: WeatherBundle): Boolean = when (card) {
+    HomeCard.Pollen -> bundle.air?.pollen?.isNotEmpty() == true
+    HomeCard.Sun -> (bundle.daily.firstOrNull()?.sunrise ?: 0) > 0
+    else -> true
+}
+
 @Composable
-fun DetailsSection(bundle: WeatherBundle, now: Long, modifier: Modifier = Modifier) {
-    val f = LocalFormats.current
-    val u = f.units
+fun DetailTile(card: HomeCard, bundle: WeatherBundle, now: Long, modifier: Modifier = Modifier) {
+    val u = LocalFormats.current.units
     val cur = bundle.current
     val today = bundle.daily.firstOrNull()
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        TileRow(
-            { WindTile(cur.windSpeed, cur.windGust, cur.windDirection, u, it) },
-            {
-                Tile("Humidity", "${cur.humidity}%", "Dew point ${u.temp(cur.dewPoint)}", it) {
-                    LinearMeter(cur.humidity / 100f, listOf(Nimbus.colors.precipSoft, Nimbus.colors.precip))
-                }
-            },
-        )
-        TileRow(
-            {
-                val uv = today?.uvMax?.let { max -> maxOf(max, cur.uvIndex) } ?: cur.uvIndex
-                Tile("UV index", "${cur.uvIndex.roundToInt()}", "${uvLabel(cur.uvIndex)} · today's peak ${uv.roundToInt()}", it) {
+    when (card) {
+        HomeCard.Wind -> WindTile(cur.windSpeed, cur.windGust, cur.windDirection, u, modifier)
+        HomeCard.Humidity -> Tile("Humidity", "${cur.humidity}%", "Dew point ${u.temp(cur.dewPoint)}", modifier) {
+            LinearMeter(cur.humidity / 100f, listOf(Nimbus.colors.precipSoft, Nimbus.colors.precip))
+        }
+        HomeCard.Uv -> {
+            val uv = today?.uvMax?.let { max -> maxOf(max, cur.uvIndex) } ?: cur.uvIndex
+            Tile("UV index", "${cur.uvIndex.roundToInt()}", "${uvLabel(cur.uvIndex)} · today's peak ${uv.roundToInt()}", modifier) {
+                LinearMeter(
+                    (cur.uvIndex / 11).toFloat(),
+                    listOf(WeatherPalette.uv(0.0), WeatherPalette.uv(4.0), WeatherPalette.uv(7.0), WeatherPalette.uv(9.0), WeatherPalette.uv(12.0)),
+                    marker = true,
+                )
+            }
+        }
+        HomeCard.AirQuality -> {
+            val aqi = bundle.air?.europeanAqi
+            if (aqi != null) {
+                Tile("Air quality", "$aqi", "${europeanAqiLabel(aqi)} · European AQI", modifier) {
                     LinearMeter(
-                        (cur.uvIndex / 11).toFloat(),
-                        listOf(WeatherPalette.uv(0.0), WeatherPalette.uv(4.0), WeatherPalette.uv(7.0), WeatherPalette.uv(9.0), WeatherPalette.uv(12.0)),
+                        (aqi / 100f),
+                        listOf(WeatherPalette.aqi(10), WeatherPalette.aqi(30), WeatherPalette.aqi(50), WeatherPalette.aqi(70), WeatherPalette.aqi(90), WeatherPalette.aqi(120)),
                         marker = true,
                     )
                 }
-            },
-            {
-                val aqi = bundle.air?.europeanAqi
-                if (aqi != null) {
-                    Tile("Air quality", "$aqi", "${europeanAqiLabel(aqi)} · European AQI", it) {
-                        LinearMeter(
-                            (aqi / 100f),
-                            listOf(WeatherPalette.aqi(10), WeatherPalette.aqi(30), WeatherPalette.aqi(50), WeatherPalette.aqi(70), WeatherPalette.aqi(90), WeatherPalette.aqi(120)),
-                            marker = true,
-                        )
-                    }
-                } else {
-                    Tile("Air quality", "—", "Not available here", it)
-                }
-            },
+            } else {
+                Tile("Air quality", "—", "Not available here", modifier)
+            }
+        }
+        HomeCard.Pollen -> bundle.air?.pollen?.let { PollenTile(it, modifier) }
+        HomeCard.FeelsLike -> {
+            val diff = cur.feelsLike - cur.temperature
+            val note = when {
+                diff <= -3 -> "Wind makes it feel colder"
+                diff >= 3 -> "Humidity makes it feel warmer"
+                else -> "Similar to the actual temperature"
+            }
+            Tile("Feels like", u.temp(cur.feelsLike), note, modifier)
+        }
+        HomeCard.Precipitation -> Tile(
+            "Precipitation",
+            u.precip(today?.precipSum ?: 0.0),
+            if (today != null) "${today.precipProbability}% chance today" else "",
+            modifier,
         )
-        bundle.air?.pollen?.takeIf { it.isNotEmpty() }?.let { PollenTile(it) }
-        TileRow(
-            {
-                val diff = cur.feelsLike - cur.temperature
-                val note = when {
-                    diff <= -3 -> "Wind makes it feel colder"
-                    diff >= 3 -> "Humidity makes it feel warmer"
-                    else -> "Similar to the actual temperature"
-                }
-                Tile("Feels like", u.temp(cur.feelsLike), note, it)
-            },
-            {
-                val precipToday = today?.precipSum ?: 0.0
-                Tile(
-                    "Precipitation",
-                    u.precip(precipToday),
-                    if (today != null) "${today.precipProbability}% chance today" else "",
-                    it,
-                )
-            },
-        )
-        TileRow(
-            {
-                val p = cur.pressure
-                val note = when {
-                    p >= 1022 -> "High · settled weather"
-                    p <= 1005 -> "Low · unsettled weather"
-                    else -> "Normal"
-                }
-                Tile("Pressure", u.pressure(p), note, it)
-            },
-            {
-                val v = cur.visibility
-                val note = when {
-                    v >= 10_000 -> "Clear view"
-                    v >= 4_000 -> "Light haze"
-                    v >= 1_000 -> "Haze or mist"
-                    else -> "Fog"
-                }
-                Tile("Visibility", u.visibility(v), note, it)
-            },
-        )
-        if (today != null && today.sunrise > 0) SunCard(bundle, now)
-        MoonCard(now)
+        HomeCard.Pressure -> {
+            val p = cur.pressure
+            val note = when {
+                p >= 1022 -> "High · settled weather"
+                p <= 1005 -> "Low · unsettled weather"
+                else -> "Normal"
+            }
+            Tile("Pressure", u.pressure(p), note, modifier)
+        }
+        HomeCard.Visibility -> {
+            val v = cur.visibility
+            val note = when {
+                v >= 10_000 -> "Clear view"
+                v >= 4_000 -> "Light haze"
+                v >= 1_000 -> "Haze or mist"
+                else -> "Fog"
+            }
+            Tile("Visibility", u.visibility(v), note, modifier)
+        }
+        HomeCard.Sun -> SunCard(bundle, now)
+        HomeCard.Moon -> MoonCard(now)
+        else -> {}
     }
 }
 
 @Composable
-private fun PollenTile(pollen: Map<String, Double>) {
+private fun PollenTile(pollen: Map<String, Double>, modifier: Modifier) {
     val top = pollen.maxOf { it.value }
     val level = when {
         top < 1 -> "None"
@@ -139,23 +133,15 @@ private fun PollenTile(pollen: Map<String, Double>) {
         top < 200 -> "High"
         else -> "Very high"
     }
-    val note = pollen.entries.filter { it.value >= 1 }.sortedByDescending { it.value }.take(3)
+    val note = pollen.entries.filter { it.value >= 1 }.sortedByDescending { it.value }.take(2)
         .joinToString(" · ") { "${it.key} ${it.value.roundToInt()}" }
-        .let { if (it.isEmpty()) "No pollen detected" else "$it grains/m³" }
-    Tile("Pollen", level, note, Modifier.fillMaxWidth()) {
+        .let { if (it.isEmpty()) "No pollen detected" else "$it /m³" }
+    Tile("Pollen", level, note, modifier) {
         LinearMeter(
             (top / 200).toFloat(),
             listOf(WeatherPalette.aqi(10), WeatherPalette.aqi(30), WeatherPalette.aqi(50), WeatherPalette.aqi(70), WeatherPalette.aqi(90), WeatherPalette.aqi(120)),
             marker = true,
         )
-    }
-}
-
-@Composable
-private fun TileRow(left: @Composable (Modifier) -> Unit, right: @Composable (Modifier) -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        left(Modifier.weight(1f))
-        right(Modifier.weight(1f))
     }
 }
 

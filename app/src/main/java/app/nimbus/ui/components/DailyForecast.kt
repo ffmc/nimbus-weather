@@ -59,8 +59,6 @@ fun DailyCard(bundle: WeatherBundle, now: Long, tenDays: Boolean, onTenDays: (Bo
     NimbusCard(modifier, padding = 0.dp) {
         Column(Modifier.padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 6.dp)) {
             SectionLabel("Next ${days.size} days")
-            Spacer(Modifier.height(6.dp))
-            Text(Summary.week(bundle.copy(daily = days), f.units, time), style = MaterialTheme.typography.titleMedium, color = Nimbus.colors.text)
         }
         days.forEachIndexed { i, day ->
             if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 18.dp), color = Nimbus.colors.divider)

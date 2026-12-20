@@ -24,11 +24,11 @@ import org.robolectric.annotation.GraphicsMode
 
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], application = Application::class, qualifiers = "w400dp-h880dp-xxhdpi")
+@Config(sdk = [34], application = Application::class, qualifiers = "w400dp-h3000dp-xxhdpi")
 class ReorderTest {
     @get:Rule val compose = createComposeRule()
 
-    @Test fun longPressDragMovesCardDown() {
+    private fun drag(tag: String, dx: Float, dy: Float, steps: Int): List<HomeCard>? {
         var saved: List<HomeCard>? = null
         compose.setContent {
             NimbusTheme(true) {
@@ -37,13 +37,23 @@ class ReorderTest {
                 }
             }
         }
-        compose.onNodeWithTag("card-Hourly").performTouchInput {
+        compose.onNodeWithTag(tag).performTouchInput {
             down(center)
             advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
-            repeat(12) { moveBy(Offset(0f, 80f)) }
+            repeat(steps) { moveBy(Offset(dx, dy)) }
             up()
         }
         compose.waitForIdle()
-        assertEquals(listOf(HomeCard.NextHour, HomeCard.Daily, HomeCard.Hourly, HomeCard.Details), saved)
+        return saved
+    }
+
+    @Test fun longPressDragMovesCardDown() {
+        val saved = drag("card-Hourly", 0f, 80f, 12)!!
+        assertEquals(HomeCard.Hourly, saved[saved.indexOf(HomeCard.Daily) + 1])
+    }
+
+    @Test fun longPressDragMovesTileSideways() {
+        val saved = drag("card-Wind", 60f, 0f, 8)!!
+        assertEquals(listOf(HomeCard.Humidity, HomeCard.Wind), saved.subList(saved.indexOf(HomeCard.Humidity), saved.indexOf(HomeCard.Humidity) + 2))
     }
 }

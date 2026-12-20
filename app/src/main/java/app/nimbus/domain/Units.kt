@@ -33,6 +33,13 @@ class UnitFormatter(val system: UnitSystem) {
         if (mm < 0.1 && mm > 0) "<0.1 mm" else "%.1f mm".format(mm)
     }
 
+    fun precipCompact(mm: Double): String = if (imperial) {
+        val inches = mm / 25.4
+        if (inches < 0.01 && mm > 0) "<0.01in" else "%.2fin".format(inches)
+    } else {
+        if (mm < 0.1 && mm > 0) "<0.1mm" else if (mm >= 10) "%.0fmm".format(mm) else "%.1fmm".format(mm)
+    }
+
     fun pressure(hpa: Double): String =
         if (imperial) "%.2f inHg".format(hpa * 0.0295300) else "${hpa.roundToInt()} hPa"
 

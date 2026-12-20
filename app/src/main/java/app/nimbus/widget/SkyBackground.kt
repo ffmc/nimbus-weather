@@ -8,7 +8,6 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
-import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import app.nimbus.domain.Condition
@@ -31,9 +30,6 @@ object SkyBackground {
         val clearish = condition == Condition.Clear || condition == Condition.MostlyClear || condition == Condition.PartlyCloudy
         val u = min(w, h).toFloat()
         if (!isDay && clearish) stars(c, p, rnd, w, h, if (condition == Condition.PartlyCloudy) 0.5f else 1f)
-        if (clearish) {
-            if (isDay) sun(c, p, w * 0.84f, h * 0.24f, u) else moon(c, p, w * 0.84f, h * 0.24f, u, top)
-        }
 
         val cloudColor = when {
             !isDay && clearish -> 0xFFB6C2DC.toInt()
@@ -56,7 +52,6 @@ object SkyBackground {
                 for (i in 0 until n) {
                     cloud(c, p, w * (0.08f + 0.9f * i / (n - 1)) + rnd.nextInt(30), h * (0.05f + 0.1f * rnd.nextFloat()), u * (0.7f + 0.3f * rnd.nextFloat()), cloudColor, if (dark) 0.55f else 0.45f)
                 }
-                if (condition == Condition.Thunderstorm) bolt(c, p, w * 0.78f, h * 0.2f, u)
             }
         }
         if (condition.isPrecip) {
@@ -102,30 +97,10 @@ object SkyBackground {
         val n = (w * h / 9000f * density).toInt()
         repeat(n) {
             p.color = 0xFFFFFFFF.toInt()
-            p.alpha = (80 + rnd.nextInt(175))
+            p.alpha = 50 + rnd.nextInt(90)
             c.drawCircle(rnd.nextFloat() * w, rnd.nextFloat() * h * 0.8f, 0.8f + rnd.nextFloat() * 1.6f, p)
         }
         p.alpha = 255
-    }
-
-    private fun sun(c: Canvas, p: Paint, x: Float, y: Float, u: Float) {
-        p.shader = RadialGradient(x, y, u * 0.9f, intArrayOf(0x88FFF1BD.toInt(), 0x33FFE08A, 0x00FFE08A), floatArrayOf(0f, 0.35f, 1f), Shader.TileMode.CLAMP)
-        c.drawCircle(x, y, u * 0.9f, p)
-        p.shader = null
-        p.color = 0xFFFFF0B8.toInt()
-        c.drawCircle(x, y, u * 0.12f, p)
-    }
-
-    private fun moon(c: Canvas, p: Paint, x: Float, y: Float, u: Float, sky: Int) {
-        p.shader = RadialGradient(x, y, u * 0.6f, intArrayOf(0x33DCE6FF, 0x00DCE6FF), null, Shader.TileMode.CLAMP)
-        c.drawCircle(x, y, u * 0.6f, p)
-        p.shader = null
-        val r = u * 0.11f
-        val moon = Path().apply { addCircle(x, y, r, Path.Direction.CW) }
-        val cut = Path().apply { addCircle(x + r * 0.55f, y - r * 0.25f, r * 0.88f, Path.Direction.CW) }
-        moon.op(cut, Path.Op.DIFFERENCE)
-        p.color = 0xFFF4F1E2.toInt()
-        c.drawPath(moon, p)
     }
 
     private fun cloud(c: Canvas, p: Paint, x: Float, y: Float, size: Float, color: Int, alpha: Float) {
@@ -174,20 +149,4 @@ object SkyBackground {
         p.alpha = 255
     }
 
-    private fun bolt(c: Canvas, p: Paint, x: Float, y: Float, u: Float) {
-        val s = u * 0.18f
-        val path = Path().apply {
-            moveTo(x + s * 0.2f, y)
-            lineTo(x - s * 0.5f, y + s * 1.1f)
-            lineTo(x - s * 0.05f, y + s * 1.1f)
-            lineTo(x - s * 0.35f, y + s * 2.1f)
-            lineTo(x + s * 0.55f, y + s * 0.85f)
-            lineTo(x + s * 0.1f, y + s * 0.85f)
-            close()
-        }
-        p.color = 0xFFFFE27A.toInt()
-        p.alpha = 230
-        c.drawPath(path, p)
-        p.alpha = 255
-    }
 }

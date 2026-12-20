@@ -60,7 +60,7 @@ class SettingsStore(private val context: Context) {
             cardOrder = HomeCard.parse(p[Keys.cardOrder]),
             tenDays = p[Keys.tenDays] ?: false,
             tempPalette = p[Keys.tempPalette]?.let { runCatching { TempPalette.valueOf(it) }.getOrNull() } ?: TempPalette.Current,
-            hiddenCards = p[Keys.hiddenCards].orEmpty().mapNotNull { n -> HomeCard.entries.firstOrNull { it.name == n } }.toSet(),
+            hiddenCards = HomeCard.parseSet(p[Keys.hiddenCards]),
             dismissedAlerts = p[Keys.dismissedAlerts].orEmpty(),
         )
     }
