@@ -173,9 +173,10 @@ fun WeatherPage(
                     )
                 }
             }
+            val nextHourKey = "nexthour:${bundle.place.id}:${now / 10800}"
             order.forEach { card ->
                 if (card in hiddenCards) return@forEach
-                if (card == HomeCard.NextHour && !Summary.hasNextHourPrecip(bundle, now)) return@forEach
+                if (card == HomeCard.NextHour && (!Summary.hasNextHourPrecip(bundle, now) || nextHourKey in dismissedAlerts)) return@forEach
                 if (!hasTile(card, bundle)) return@forEach
                 item(key = cardKey(card), span = { GridItemSpan(if (card.full) maxLineSpan else 1) }) {
                     val active = dragging == card
@@ -203,7 +204,7 @@ fun WeatherPage(
                             ),
                     ) {
                         when (card) {
-                            HomeCard.NextHour -> NextHourCard(bundle, now)
+                            HomeCard.NextHour -> NextHourCard(bundle, now, onDismiss = { onDismissAlerts(listOf(nextHourKey)) })
                             HomeCard.Hourly -> HourlyCard(bundle, now)
                             HomeCard.Daily -> DailyCard(bundle, now, tenDays, onTenDays)
                             else -> DetailTile(card, bundle, now, Modifier.fillMaxWidth())

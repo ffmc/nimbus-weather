@@ -18,6 +18,13 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.nimbus.domain.Summary
@@ -31,14 +38,19 @@ private fun level(mmPerHour: Double): Float = (ln(1 + mmPerHour) / ln(1 + 16.0))
 
 /** Dark Sky–style minute-by-minute precipitation for the next hour. */
 @Composable
-fun NextHourCard(bundle: WeatherBundle, now: Long, modifier: Modifier = Modifier) {
+fun NextHourCard(bundle: WeatherBundle, now: Long, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
     val series = remember(bundle.fetchedAt, now / 60) { Summary.minuteSeries(bundle.minutely, now) }
     NimbusCard(modifier) {
-        SectionLabel("Next hour")
-        Spacer(Modifier.height(6.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SectionLabel("Next hour", Modifier.weight(1f))
+            IconButton(onClick = onDismiss, modifier = Modifier.size(24.dp)) {
+                Icon(Icons.Filled.Close, contentDescription = "Dismiss", tint = Nimbus.colors.textSecondary, modifier = Modifier.size(16.dp))
+            }
+        }
+        Spacer(Modifier.height(4.dp))
         Text(Summary.nextHour(bundle, now), style = MaterialTheme.typography.titleMedium, color = Nimbus.colors.text)
-        Spacer(Modifier.height(14.dp))
-        PrecipGraph(series, Modifier.fillMaxWidth().height(132.dp))
+        Spacer(Modifier.height(8.dp))
+        PrecipGraph(series, Modifier.fillMaxWidth().height(84.dp))
     }
 }
 
