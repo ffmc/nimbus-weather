@@ -47,7 +47,6 @@ import androidx.compose.ui.unit.dp
 import app.nimbus.R
 import app.nimbus.domain.HomeCard
 import app.nimbus.domain.Notable
-import app.nimbus.domain.Severity
 import app.nimbus.domain.Summary
 import app.nimbus.domain.WeatherBundle
 import app.nimbus.ui.components.AlertChip
@@ -59,6 +58,7 @@ import app.nimbus.ui.components.HourlyCard
 import app.nimbus.ui.components.LocalFormats
 import app.nimbus.ui.components.NextHourCard
 import app.nimbus.ui.icons.WeatherIcon
+import app.nimbus.ui.theme.LocalTempPalette
 import app.nimbus.ui.theme.Nimbus
 import app.nimbus.ui.theme.WeatherPalette
 
@@ -244,16 +244,17 @@ private fun Header(bundle: WeatherBundle, now: Long, modifier: Modifier = Modifi
         }
         if (today != null) {
             Spacer(Modifier.height(14.dp))
-            val warm = listOf(c.textSecondary, WeatherPalette.severity(Severity.Moderate), WeatherPalette.severity(Severity.Severe), WeatherPalette.severity(Severity.Extreme))
-            val cold = listOf(c.textSecondary, Color(0xFF7CC4FF), Color(0xFF4C9BFF), Color(0xFF8A7CFF))
+            val rain = listOf(c.textSecondary, Color(0xFF8FD0FF), Color(0xFF3D86DA), Color(0xFF1F4FB8))
+            val wind = listOf(c.textSecondary, Color(0xFF8FE6D2), Color(0xFF22B8A0), Color(0xFF0E7F86))
+            val palette = LocalTempPalette.current
             val (precipValue, precipUnit) = u.precip(today.precipSum).split(' ').let { it[0] to it.getOrElse(1) { "" } }
             Row(Modifier.fillMaxWidth()) {
-                TodayStat(R.drawable.ic_rain, "Chance of rain", "${today.precipProbability}%", null, if (Notable.rainChance(today.precipProbability) > 0) c.precip else c.textSecondary, Modifier.weight(1f))
-                TodayStat(R.drawable.ic_precip, "Precipitation", precipValue, precipUnit, warm[Notable.rainAmount(today.precipSum)], Modifier.weight(1f))
-                TodayStat(R.drawable.ic_wind, "Wind", "${u.windValue(today.windMax)}", u.windUnit, warm[Notable.wind(today.windMax)], Modifier.weight(1f))
+                TodayStat(R.drawable.ic_high, "High", u.temp(today.tempMax), null, WeatherPalette.temperature(today.tempMax, palette), Modifier.weight(1f))
+                TodayStat(R.drawable.ic_low, "Low", u.temp(today.tempMin), null, WeatherPalette.temperature(today.tempMin, palette), Modifier.weight(1f))
+                TodayStat(R.drawable.ic_rain, "Chance of rain", "${today.precipProbability}%", null, rain[Notable.rainChance(today.precipProbability)], Modifier.weight(1f))
+                TodayStat(R.drawable.ic_precip, "Precipitation", precipValue, precipUnit, rain[Notable.rainAmount(today.precipSum)], Modifier.weight(1f))
+                TodayStat(R.drawable.ic_wind, "Wind", "${u.windValue(today.windMax)}", u.windUnit, wind[Notable.wind(today.windMax)], Modifier.weight(1f))
                 TodayStat(R.drawable.ic_humidity, "Humidity", "${cur.humidity}%", null, c.textSecondary, Modifier.weight(1f))
-                TodayStat(R.drawable.ic_high, "High", u.temp(today.tempMax), null, warm[Notable.heat(today.tempMax)], Modifier.weight(1f))
-                TodayStat(R.drawable.ic_low, "Low", u.temp(today.tempMin), null, cold[Notable.cold(today.tempMin)], Modifier.weight(1f))
             }
         }
     }
