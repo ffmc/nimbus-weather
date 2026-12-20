@@ -222,10 +222,10 @@ private fun HighLow(m: WidgetModel, size: Int = 13) {
 }
 
 private const val HOUR_ROW = 18
-private const val ICON_ROW = 24
+private const val ICON_ROW = 30
 private const val VALUE_ROW = 22
 private const val CHART_HEIGHT = 152
-private const val DAY_ROW = 28
+private const val DAY_ROW = 30
 private const val LEFT_WIDTH = 120
 
 private fun valueRowFor(chartHeight: Int) = if (chartHeight >= 120) VALUE_ROW else 19
@@ -236,7 +236,7 @@ private fun Cell(height: Int, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun MeasureIcon(res: Int, color: androidx.glance.unit.ColorProvider, size: Int = 14) {
+private fun MeasureIcon(res: Int, color: androidx.glance.unit.ColorProvider, size: Int = 16) {
     Image(ImageProvider(res), contentDescription = null, colorFilter = ColorFilter.tint(color), modifier = GlanceModifier.size(size.dp))
 }
 
@@ -257,7 +257,7 @@ private fun CurrentColumn(m: WidgetModel, modifier: GlanceModifier, inner: Int, 
             m.feelsLike?.let { Text("/${m.units.temp(it)}", style = W.style(15, W.secondary), maxLines = 1, modifier = GlanceModifier.padding(start = 2.dp, bottom = 6.dp)) }
         }
         if (avail >= 100) {
-            val iconDp = if (avail >= 150) 28 else 22
+            val iconDp = if (avail >= 150) 34 else 26
             Row(GlanceModifier.fillMaxWidth().height((iconDp + 2).dp), verticalAlignment = Alignment.CenterVertically) {
                 Image(icon(m.condition, m.isDay, 96), contentDescription = m.condition.label, modifier = GlanceModifier.size(iconDp.dp))
                 Spacer(GlanceModifier.width(4.dp))
@@ -268,18 +268,18 @@ private fun CurrentColumn(m: WidgetModel, modifier: GlanceModifier, inner: Int, 
         Spacer(GlanceModifier.defaultWeight())
         if (showWind) {
             Row(GlanceModifier.fillMaxWidth().height(valueRow.dp), verticalAlignment = Alignment.CenterVertically) {
-                MeasureIcon(R.drawable.ic_wind, W.secondary, 14)
+                MeasureIcon(R.drawable.ic_wind, W.secondary, 16)
                 Spacer(GlanceModifier.width(3.dp))
                 Text("${UnitFormatter.arrow(m.bundle.current.windDirection)} ${m.units.wind(m.bundle.current.windSpeed)}", style = W.style(13, W.secondary), maxLines = 1)
             }
         }
         m.today?.let { t ->
             Row(GlanceModifier.fillMaxWidth().height(valueRow.dp), verticalAlignment = Alignment.CenterVertically) {
-                MeasureIcon(R.drawable.ic_rain, W.precip, 14)
+                MeasureIcon(R.drawable.ic_rain, W.precip, 16)
                 Spacer(GlanceModifier.width(3.dp))
                 Text("${t.precipProbability}%", style = W.style(13, W.precip), maxLines = 1)
                 Spacer(GlanceModifier.width(4.dp))
-                MeasureIcon(R.drawable.ic_precip, W.precip, 14)
+                MeasureIcon(R.drawable.ic_precip, W.precip, 16)
                 Spacer(GlanceModifier.width(2.dp))
                 Text(m.units.precipCompact(t.precipSum), style = W.style(13, W.precip), maxLines = 1)
             }
@@ -295,7 +295,7 @@ private fun HourChart(m: WidgetModel, modifier: GlanceModifier, count: Int, heig
     val hi = hours.maxOfOrNull { it.temperature } ?: 0.0
     val hourRow = if (height >= 95) HOUR_ROW else 14
     val valueRow = valueRowFor(height)
-    val iconRow = when { height >= 120 -> ICON_ROW; height >= 95 -> 20; else -> 0 }
+    val iconRow = when { height >= 120 -> ICON_ROW; height >= 95 -> 24; else -> 0 }
     val bar = (height - hourRow - iconRow - valueRow * (if (showWind) 3 else 2)).coerceAtLeast(16)
     Row(modifier) {
         if (showWind) {
@@ -313,7 +313,7 @@ private fun HourChart(m: WidgetModel, modifier: GlanceModifier, count: Int, heig
                 Cell(hourRow) { Text(m.time.hour(h.time), style = W.style(12, W.secondary), maxLines = 1) }
                 if (iconRow > 0) {
                     Cell(iconRow) {
-                        Image(icon(h.condition, h.isDay, 72), contentDescription = h.condition.label, modifier = GlanceModifier.size((iconRow - 2).dp))
+                        Image(icon(h.condition, h.isDay, 96), contentDescription = h.condition.label, modifier = GlanceModifier.size((iconRow - 2).dp))
                     }
                 }
                 Image(
@@ -347,11 +347,11 @@ private fun DayRows(m: WidgetModel, count: Int, wide: Boolean) {
             Row(GlanceModifier.fillMaxWidth().height(DAY_ROW.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     (if (i == 0) "Today" else m.time.weekday(at)) + " ${m.time.dayOfMonth(at)}",
-                    style = W.style(14, weight = FontWeight.Medium),
-                    modifier = GlanceModifier.width(if (wide) 70.dp else 60.dp),
+                    style = W.style(if (wide) 14 else 13, weight = FontWeight.Medium),
+                    modifier = GlanceModifier.width(if (wide) 70.dp else 56.dp),
                     maxLines = 1,
                 )
-                Image(icon(d.condition, true, 64), contentDescription = d.condition.label, modifier = GlanceModifier.size(22.dp))
+                Image(icon(d.condition, true, 64), contentDescription = d.condition.label, modifier = GlanceModifier.size(if (wide) 26.dp else 22.dp))
                 if (wide) {
                     Text(
                         if (d.precipProbability >= 20) "${d.precipProbability}%" else "",
@@ -372,8 +372,8 @@ private fun DayRows(m: WidgetModel, count: Int, wide: Boolean) {
                     Text(m.units.temp(d.tempMax), style = W.style(14, weight = FontWeight.Medium), modifier = GlanceModifier.width(34.dp))
                 } else {
                     Spacer(GlanceModifier.defaultWeight())
-                    Text(m.units.temp(d.tempMin), style = W.style(14, W.secondary), modifier = GlanceModifier.width(34.dp))
-                    Text(m.units.temp(d.tempMax), style = W.style(14, weight = FontWeight.Medium), modifier = GlanceModifier.width(32.dp))
+                    Text(m.units.temp(d.tempMin), style = W.style(14, W.secondary), modifier = GlanceModifier.width(30.dp))
+                    Text(m.units.temp(d.tempMax), style = W.style(14, weight = FontWeight.Medium), modifier = GlanceModifier.width(30.dp))
                 }
             }
         }
