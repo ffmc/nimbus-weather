@@ -1,0 +1,162 @@
+package app.nimbus
+
+import android.app.Application
+import android.content.Context
+import android.graphics.drawable.GradientDrawable
+import android.view.View
+import android.widget.FrameLayout
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.glance.GlanceId
+import androidx.glance.appwidget.ExperimentalGlanceRemoteViewsApi
+import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.SizeMode
+import androidx.glance.appwidget.compose
+import androidx.glance.appwidget.provideContent
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.nimbus.domain.TimeFormat
+import app.nimbus.domain.UnitFormatter
+import app.nimbus.domain.UnitSystem
+import app.nimbus.domain.WeatherBundle
+import app.nimbus.ui.components.Formats
+import app.nimbus.ui.components.LocalFormats
+import app.nimbus.ui.home.HomeScaffold
+import app.nimbus.ui.home.WeatherPage
+import app.nimbus.ui.preview.SampleData
+import app.nimbus.ui.theme.Nimbus
+import app.nimbus.ui.theme.NimbusTheme
+import app.nimbus.ui.theme.WeatherPalette
+import app.nimbus.widget.LargeWeatherWidget
+import app.nimbus.widget.MediumWeatherWidget
+import app.nimbus.widget.NimbusWidget
+import app.nimbus.widget.SmallWeatherWidget
+import app.nimbus.widget.WidgetModel
+import com.github.takahirom.roborazzi.captureRoboImage
+import kotlinx.coroutines.runBlocking
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.util.Locale
+
+/**
+ * Renders the main screens and the widgets with sample data.
+ * Run with: ./gradlew recordRoborazziDebug   (images land in app/screenshots/)
+ */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], application = Application::class, qualifiers = "w400dp-h880dp-xxhdpi")
+class ScreenshotTest {
+    @get:Rule val compose = createComposeRule()
+
+    private val formats = Formats(UnitFormatter(UnitSystem.Metric), is24h = true)
+
+    @Composable
+    private fun Home(bundle: WeatherBundle, dark: Boolean, pages: Int = 3) {
+        NimbusTheme(dark) {
+            CompositionLocalProvider(LocalFormats provides formats) {
+                val c = Nimbus.colors
+                HomeScaffold(
+                    title = bundle.place.name,
+                    isCurrent = bundle.place.isCurrentLocation,
+                    pageCount = pages,
+                    page = 0,
+                    sky = WeatherPalette.sky(bundle.current.condition, bundle.current.isDay, c.isDark),
+                    onLocations = {},
+                    onSettings = {},
+                ) {
+                    WeatherPage(bundle, SampleData.NOW, refreshing = false, error = null, onRefresh = {})
+                }
+            }
+        }
+    }
+
+    private fun shoot(name: String) = compose.onRoot().captureRoboImage("screenshots/$name.png")
+
+    @Test fun homeRainyDark() {
+        compose.setContent { Home(SampleData.rainy(), dark = true) }
+        shoot("home_rainy_dark")
+    }
+
+    @Test fun homeRainyLight() {
+        compose.setContent { Home(SampleData.rainy(), dark = false) }
+        shoot("home_rainy_light")
+    }
+
+    @Test fun homeClearNightDark() {
+        compose.setContent { Home(SampleData.clearNight(), dark = true) }
+        shoot("home_clear_night_dark")
+    }
+
+    @Config(qualifiers = "w400dp-h2900dp-xxhdpi")
+    @Test fun fullPageDark() {
+        compose.setContent { Home(SampleData.rainy(), dark = true) }
+        shoot("full_page_dark")
+    }
+
+    @Config(qualifiers = "w400dp-h2900dp-xxhdpi")
+    @Test fun fullPageLight() {
+        compose.setContent { Home(SampleData.rainy(), dark = false) }
+        shoot("full_page_light")
+    }
+
+    // ---- widgets ----
+
+    /** Wraps a Nimbus widget so it renders a fixed model instead of loading data. */
+    private class Fixed(private val inner: NimbusWidget, private val model: WidgetModel) : GlanceAppWidget() {
+        override val sizeMode = SizeMode.Exact
+        override suspend fun provideGlance(context: Context, id: GlanceId) {
+            provideContent { inner.Frame(model) }
+        }
+    }
+
+    @OptIn(ExperimentalGlanceRemoteViewsApi::class)
+    private fun widget(name: String, inner: NimbusWidget, w: Int, h: Int, dark: Boolean) {
+        if (dark) RuntimeEnvironment.setQualifiers("+night")
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val bundle = SampleData.rainy()
+        val model = WidgetModel(
+            bundle, SampleData.NOW + 60, UnitFormatter(UnitSystem.Metric),
+            TimeFormat(bundle.utcOffsetSeconds, true, Locale.UK),
+        )
+        val views = runBlocking { Fixed(inner, model).compose(context, size = DpSize(w.dp, h.dp)) }
+        val density = context.resources.displayMetrics.density
+        val pad = (20 * density).toInt()
+        val frame = FrameLayout(context).apply {
+            // A soft "wallpaper" so the widget's rounded card reads as it would on a home screen.
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                if (dark) intArrayOf(0xFF1D2433.toInt(), 0xFF0B0E14.toInt()) else intArrayOf(0xFFB9CBE4.toInt(), 0xFFE9D9C4.toInt()),
+            )
+            setPadding(pad, pad, pad, pad)
+        }
+        val child = views.apply(context, frame)
+        frame.addView(child, FrameLayout.LayoutParams((w * density).toInt(), (h * density).toInt()))
+        val spec = { px: Int -> View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY) }
+        val fw = (w * density).toInt() + 2 * pad
+        val fh = (h * density).toInt() + 2 * pad
+        frame.measure(spec(fw), spec(fh))
+        frame.layout(0, 0, fw, fh)
+        val bmp = android.graphics.Bitmap.createBitmap(fw, fh, android.graphics.Bitmap.Config.ARGB_8888)
+        frame.draw(android.graphics.Canvas(bmp))
+        bmp.captureRoboImage("screenshots/$name.png")
+    }
+
+    @Test fun widgetSmallLight() = widget("widget_small_light", SmallWeatherWidget(), 170, 170, false)
+    @Test fun widgetSmallDark() = widget("widget_small_dark", SmallWeatherWidget(), 170, 170, true)
+    @Test fun widgetMediumLight() = widget("widget_medium_light", MediumWeatherWidget(), 360, 170, false)
+    @Test fun widgetMediumDark() = widget("widget_medium_dark", MediumWeatherWidget(), 360, 170, true)
+    @Test fun widgetLargeLight() = widget("widget_large_light", LargeWeatherWidget(), 360, 380, false)
+    @Test fun widgetLargeDark() = widget("widget_large_dark", LargeWeatherWidget(), 360, 380, true)
+}

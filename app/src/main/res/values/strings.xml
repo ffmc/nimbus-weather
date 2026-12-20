@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Nimbus</string>
+    <string name="widget_small">Now</string>
+    <string name="widget_medium">Today</string>
+    <string name="widget_large">Forecast</string>
+    <string name="widget_small_desc">Current temperature and conditions</string>
+    <string name="widget_medium_desc">Current conditions and the next hours</string>
+    <string name="widget_large_desc">Current conditions, hourly and daily forecast</string>
+</resources>

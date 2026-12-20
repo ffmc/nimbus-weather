@@ -1,0 +1,96 @@
+package app.nimbus.data
+
+import android.content.Context
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import app.nimbus.domain.Place
+import app.nimbus.domain.UnitSystem
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.builtins.ListSerializer
+
+enum class ThemeMode { System, Light, Dark }
+
+data class Settings(
+    val units: UnitSystem = UnitSystem.Metric,
+    val theme: ThemeMode = ThemeMode.System,
+    val refreshMinutes: Int = 30,
+    val alertNotifications: Boolean = true,
+)
+
+private val Context.dataStore by preferencesDataStore(name = "nimbus")
+
+class SettingsStore(private val context: Context) {
+    private val store get() = context.dataStore
+
+    private object Keys {
+        val units = stringPreferencesKey("units")
+        val theme = stringPreferencesKey("theme")
+        val refresh = intPreferencesKey("refresh_minutes")
+        val alertNotifications = booleanPreferencesKey("alert_notifications")
+        val places = stringPreferencesKey("saved_places")
+        val lastLocation = stringPreferencesKey("last_location")
+        val notifiedAlerts = stringSetPreferencesKey("notified_alerts")
+    }
+
+    val settings: Flow<Settings> = store.data.map { p ->
+        Settings(
+            units = p[Keys.units]?.let { runCatching { UnitSystem.valueOf(it) }.getOrNull() } ?: UnitSystem.Metric,
+            theme = p[Keys.theme]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.System,
+            refreshMinutes = p[Keys.refresh] ?: 30,
+            alertNotifications = p[Keys.alertNotifications] ?: true,
+        )
+    }
+
+    suspend fun current(): Settings = settings.first()
+
+    suspend fun setUnits(units: UnitSystem) = store.edit { it[Keys.units] = units.name }
+    suspend fun setTheme(theme: ThemeMode) = store.edit { it[Keys.theme] = theme.name }
+    suspend fun setRefreshMinutes(minutes: Int) = store.edit { it[Keys.refresh] = minutes }
+    suspend fun setAlertNotifications(on: Boolean) = store.edit { it[Keys.alertNotifications] = on }
+
+    private val placeList = ListSerializer(Place.serializer())
+
+    private fun decodePlaces(p: Preferences): List<Place> =
+        p[Keys.places]?.let { runCatching { AppJson.decodeFromString(placeList, it) }.getOrNull() }.orEmpty()
+
+    val savedPlaces: Flow<List<Place>> = store.data.map(::decodePlaces)
+
+    suspend fun setSavedPlaces(places: List<Place>) =
+        store.edit { it[Keys.places] = AppJson.encodeToString(placeList, places) }
+
+    suspend fun addPlace(place: Place) = store.edit { p ->
+        val list = decodePlaces(p)
+        if (list.none { it.id == place.id }) p[Keys.places] = AppJson.encodeToString(placeList, list + place)
+    }
+
+    suspend fun removePlace(id: String) = store.edit { p ->
+        p[Keys.places] = AppJson.encodeToString(placeList, decodePlaces(p).filterNot { it.id == id })
+    }
+
+    /** The last resolved device location, used by widgets when a fresh fix is not available. */
+    val lastLocation: Flow<Place?> = store.data.map { p ->
+        p[Keys.lastLocation]?.let { runCatching { AppJson.decodeFromString(Place.serializer(), it) }.getOrNull() }
+    }
+
+    suspend fun setLastLocation(place: Place) =
+        store.edit { it[Keys.lastLocation] = AppJson.encodeToString(Place.serializer(), place) }
+
+    /** Marks alerts as notified; returns the ones that were new. */
+    suspend fun markNotified(ids: Collection<String>): Set<String> {
+        var fresh = emptySet<String>()
+        store.edit { p ->
+            val old = p[Keys.notifiedAlerts].orEmpty()
+            fresh = ids.toSet() - old
+            // Keep the set bounded: remember only currently active alerts plus the new ones.
+            p[Keys.notifiedAlerts] = (old.intersect(ids.toSet()) + fresh).take(200).toSet()
+        }
+        return fresh
+    }
+}

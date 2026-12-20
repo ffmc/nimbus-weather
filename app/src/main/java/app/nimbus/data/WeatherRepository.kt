@@ -1,0 +1,106 @@
+package app.nimbus.data
+
+import android.content.Context
+import app.nimbus.domain.Place
+import app.nimbus.domain.WeatherAlert
+import app.nimbus.domain.WeatherBundle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
+
+class WeatherRepository(
+    context: Context,
+    private val api: OpenMeteoApi,
+    private val alertsApi: AlertsApi,
+    private val settings: SettingsStore,
+    private val location: LocationProvider,
+) {
+    private val cacheDir = File(context.filesDir, "weather").apply { mkdirs() }
+    private val memory = ConcurrentHashMap<String, WeatherBundle>()
+    private val locks = ConcurrentHashMap<String, Mutex>()
+
+    /** Returns weather for [place], using a cached copy younger than [maxAgeSeconds] unless [force]. */
+    suspend fun weather(place: Place, force: Boolean = false, maxAgeSeconds: Long = 15 * 60): WeatherBundle {
+        val key = cacheKey(place)
+        return locks.getOrPut(key) { Mutex() }.withLock {
+            val now = System.currentTimeMillis() / 1000
+            val cached = cached(place)
+            if (!force && cached != null && now - cached.fetchedAt < maxAgeSeconds && cached.sameSpot(place)) {
+                return@withLock cached.copy(place = place)
+            }
+            fetch(place, now).also { save(key, it) }
+        }
+    }
+
+    private suspend fun fetch(place: Place, now: Long): WeatherBundle = coroutineScope {
+        val air = async { runCatching { api.airQuality(place.latitude, place.longitude) }.getOrNull() }
+        val supported = alertsApi.supports(place)
+        val alerts = async {
+            if (supported) runCatching { alertsApi.alerts(place, now) }.getOrNull() else emptyList<WeatherAlert>()
+        }
+        val forecast = api.forecast(place.latitude, place.longitude)
+        val alertList = alerts.await()
+        WeatherBundle(
+            place = place,
+            fetchedAt = now,
+            utcOffsetSeconds = forecast.utcOffsetSeconds,
+            current = forecast.current,
+            minutely = forecast.minutely,
+            hourly = forecast.hourly,
+            daily = forecast.daily,
+            air = air.await(),
+            alerts = alertList.orEmpty(),
+            alertsSupported = supported && alertList != null,
+        )
+    }
+
+    /** Last stored bundle for [place], however old. */
+    suspend fun cached(place: Place): WeatherBundle? {
+        val key = cacheKey(place)
+        memory[key]?.let { return it }
+        return withContext(Dispatchers.IO) {
+            val file = File(cacheDir, "$key.json")
+            if (!file.exists()) return@withContext null
+            runCatching { AppJson.decodeFromString(WeatherBundle.serializer(), file.readText()) }.getOrNull()
+        }?.also { memory[key] = it }
+    }
+
+    private suspend fun save(key: String, bundle: WeatherBundle) {
+        memory[key] = bundle
+        withContext(Dispatchers.IO) {
+            val tmp = File(cacheDir, "$key.json.tmp")
+            tmp.writeText(AppJson.encodeToString(WeatherBundle.serializer(), bundle))
+            tmp.renameTo(File(cacheDir, "$key.json"))
+        }
+    }
+
+    /** Current location is cached under one key; saved cities by id. */
+    private fun cacheKey(place: Place): String {
+        val digest = MessageDigest.getInstance("SHA-1").digest(place.id.toByteArray())
+        return digest.take(8).joinToString("") { "%02x".format(it) }
+    }
+
+    private fun WeatherBundle.sameSpot(p: Place): Boolean =
+        kotlin.math.abs(place.latitude - p.latitude) < 0.02 && kotlin.math.abs(place.longitude - p.longitude) < 0.02
+
+    /**
+     * The place widgets show: the device location when available, otherwise the last
+     * known location, otherwise the first saved city.
+     */
+    suspend fun widgetPlace(): Place? {
+        location.currentPlace()?.let {
+            settings.setLastLocation(it)
+            return it
+        }
+        return settings.lastLocation.first() ?: settings.savedPlaces.first().firstOrNull()
+    }
+
+    suspend fun search(query: String): List<Place> = api.search(query)
+}
