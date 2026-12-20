@@ -91,8 +91,8 @@ fun WeatherPage(
     var showAlerts by rememberSaveable(bundle.place.id) { mutableStateOf(false) }
     val headerAlpha by remember {
         derivedStateOf {
-            if (listState.firstVisibleItemIndex > 0) 0f
-            else (1f - listState.firstVisibleItemScrollOffset / 500f).coerceIn(0f, 1f)
+            val header = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "header" }
+            if (header == null) 0f else (1f + header.offset.y.toFloat() / header.size.height).coerceIn(0f, 1f)
         }
     }
     val c = Nimbus.colors

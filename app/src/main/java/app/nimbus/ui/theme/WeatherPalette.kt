@@ -28,25 +28,31 @@ object WeatherPalette {
         Condition.Thunderstorm -> if (dark) Color(0xFF9A7EE8) else Color(0xFF8768D2)
     }
 
-    /** Top-of-screen tint behind the header; fades into the page background. */
-    fun sky(c: Condition, isDay: Boolean, dark: Boolean): Color {
-        if (dark) return when {
-            c == Condition.Thunderstorm -> Color(0xFF221A36)
-            c.isPrecip -> Color(0xFF13233A)
-            c == Condition.Cloudy || c == Condition.Fog -> Color(0xFF1C1F25)
-            !isDay -> Color(0xFF111A2E)
-            c == Condition.PartlyCloudy -> Color(0xFF1B2638)
-            else -> Color(0xFF1E2A40)
-        }
-        return when {
-            c == Condition.Thunderstorm -> Color(0xFFE4DDF4)
-            c == Condition.Snow || c == Condition.HeavySnow -> Color(0xFFE8EEFA)
-            c.isPrecip -> Color(0xFFD9E6F4)
-            c == Condition.Cloudy || c == Condition.Fog -> Color(0xFFE6E7EA)
-            !isDay -> Color(0xFFDCE3F0)
-            c == Condition.PartlyCloudy -> Color(0xFFFBEBD2)
-            else -> Color(0xFFFFE6BD)
-        }
+    /** Two-stop gradient for the current weather, shared by the widget background and the top of the app. */
+    fun skyGradient(c: Condition, day: Boolean): Pair<Color, Color> = if (day) when (c) {
+        Condition.Clear, Condition.MostlyClear -> Color(0xFF2A6CC8) to Color(0xFF5B9FE4)
+        Condition.PartlyCloudy -> Color(0xFF3A76C0) to Color(0xFF6BA2D6)
+        Condition.Cloudy -> Color(0xFF5C7086) to Color(0xFF8296AA)
+        Condition.Fog -> Color(0xFF76848F) to Color(0xFFA0ABB5)
+        Condition.Snow, Condition.HeavySnow -> Color(0xFF6C8199) to Color(0xFFA4B5C8)
+        Condition.Thunderstorm -> Color(0xFF2A2E41) to Color(0xFF515870)
+        Condition.HeavyRain -> Color(0xFF2E3B4F) to Color(0xFF546478)
+        else -> Color(0xFF3E506A) to Color(0xFF6A7E96)
+    } else when (c) {
+        Condition.Clear, Condition.MostlyClear -> Color(0xFF070E2A) to Color(0xFF2A3F78)
+        Condition.PartlyCloudy -> Color(0xFF0C1530) to Color(0xFF2D3E69)
+        Condition.Cloudy -> Color(0xFF19212F) to Color(0xFF3A4658)
+        Condition.Fog -> Color(0xFF29313B) to Color(0xFF4B5663)
+        Condition.Snow, Condition.HeavySnow -> Color(0xFF29344A) to Color(0xFF54647C)
+        Condition.Thunderstorm -> Color(0xFF14131F) to Color(0xFF38364E)
+        else -> Color(0xFF111A2B) to Color(0xFF34435A)
+    }
+
+    /** The gradient behind the header: the widget's colours, washed out in light mode so dark text stays readable. */
+    fun appSky(c: Condition, day: Boolean, dark: Boolean): Pair<Color, Color> {
+        val (from, to) = skyGradient(c, day)
+        val mix = { x: Color -> if (dark) lerp(x, Color.Black, 0.35f) else lerp(x, Color.White, 0.72f) }
+        return mix(from) to mix(to)
     }
 
     /** Colour for a temperature in °C on the chosen scale, used for bars and curves. */

@@ -86,18 +86,17 @@ fun HomeScreen(
 
     val visible = placeAt(pagerState.currentPage)
     val visibleBundle = visible?.let { pages[it.id]?.bundle }
-    val sky by animateColorAsState(
-        visibleBundle?.let { WeatherPalette.sky(it.current.condition, it.current.isDay, c.isDark) } ?: c.background,
-        animationSpec = tween(700),
-        label = "sky",
-    )
+    val skyColors = visibleBundle?.let { WeatherPalette.appSky(it.current.condition, it.current.isDay, c.isDark) } ?: (c.background to c.background)
+    val skyFrom by animateColorAsState(skyColors.first, animationSpec = tween(700), label = "skyFrom")
+    val skyTo by animateColorAsState(skyColors.second, animationSpec = tween(700), label = "skyTo")
 
     HomeScaffold(
         title = visible?.name ?: if (pagerState.currentPage == 0) "My location" else "",
         isCurrent = pagerState.currentPage == 0,
         pageCount = pagerState.pageCount,
         page = pagerState.currentPage,
-        sky = sky,
+        skyFrom = skyFrom,
+        skyTo = skyTo,
         onLocations = onOpenLocations,
         onSettings = onOpenSettings,
     ) {
@@ -144,7 +143,8 @@ fun HomeScaffold(
     isCurrent: Boolean,
     pageCount: Int,
     page: Int,
-    sky: androidx.compose.ui.graphics.Color,
+    skyFrom: androidx.compose.ui.graphics.Color,
+    skyTo: androidx.compose.ui.graphics.Color,
     onLocations: () -> Unit,
     onSettings: () -> Unit,
     content: @Composable () -> Unit,
@@ -154,7 +154,7 @@ fun HomeScaffold(
         Modifier
             .fillMaxSize()
             .background(c.background)
-            .background(Brush.verticalGradient(0f to sky, 0.55f to c.background)),
+            .background(Brush.verticalGradient(0f to skyFrom, 0.3f to skyTo, 0.62f to c.background)),
     ) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             TopBar(title, isCurrent, pageCount, page, onLocations, onSettings)

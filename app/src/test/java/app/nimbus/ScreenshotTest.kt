@@ -66,12 +66,14 @@ class ScreenshotTest {
         NimbusTheme(dark) {
             CompositionLocalProvider(LocalFormats provides formats) {
                 val c = Nimbus.colors
+                val sky = WeatherPalette.appSky(bundle.current.condition, bundle.current.isDay, c.isDark)
                 HomeScaffold(
                     title = bundle.place.name,
                     isCurrent = bundle.place.isCurrentLocation,
                     pageCount = pages,
                     page = 0,
-                    sky = WeatherPalette.sky(bundle.current.condition, bundle.current.isDay, c.isDark),
+                    skyFrom = sky.first,
+                    skyTo = sky.second,
                     onLocations = {},
                     onSettings = {},
                 ) {
@@ -115,6 +117,18 @@ class ScreenshotTest {
         compose.setContent { Home(SampleData.rainy(), dark = true) }
         compose.onNodeWithText("Mon").performClick()
         shoot("day_details_dark")
+    }
+
+    @Test fun homeClearDayDark() {
+        val b = SampleData.rainy()
+        compose.setContent { Home(b.copy(current = b.current.copy(weatherCode = 0, isDay = true)), dark = true) }
+        shoot("home_clear_day_dark")
+    }
+
+    @Test fun homeClearDayLight() {
+        val b = SampleData.rainy()
+        compose.setContent { Home(b.copy(current = b.current.copy(weatherCode = 0, isDay = true)), dark = false) }
+        shoot("home_clear_day_light")
     }
 
     @Test fun settingsDark() {
