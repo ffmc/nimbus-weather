@@ -196,7 +196,7 @@ fun WeatherPage(
                     Box(
                         Modifier
                             .testTag(cardKey(card))
-                            .clickable(enabled = hasSheet(card)) { if (!suppressClick) openTile = card }
+                            .clickable(enabled = hasSheet(card, bundle)) { if (!suppressClick) openTile = card }
                             .pointerInput(card) {
                                 detectDragGesturesAfterLongPress(
                                     onDragStart = { startDrag(card) },
@@ -223,7 +223,7 @@ fun WeatherPage(
                             HomeCard.Daily -> DailyCard(bundle, now, tenDays, onTenDays)
                             else -> DetailTile(card, bundle, now, Modifier.fillMaxWidth())
                         }
-                        if (hasSheet(card)) {
+                        if (hasSheet(card, bundle)) {
                             Icon(
                                 Icons.Filled.KeyboardArrowRight, contentDescription = null, tint = c.textTertiary,
                                 modifier = Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 10.dp).size(20.dp),

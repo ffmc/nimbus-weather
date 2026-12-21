@@ -163,14 +163,17 @@ private fun rangeBar(min: Double, max: Double, lo: Double, hi: Double, palette: 
 }
 
 /** Sky band plus smooth temperature line(s) for the chart columns, as one bitmap so it spans them evenly. */
-private fun lineChart(conds: List<Condition>, lines: List<List<Double>>, labels: List<List<String>>, widthDp: Int, heightDp: Int, palette: TempPalette): ImageProvider {
+private fun lineChart(
+    sky: List<Pair<Condition, Boolean>>, lines: List<List<Double>>, scale: Pair<Double, Double>, temps: List<List<Double>>,
+    labels: List<List<String>>, widthDp: Int, heightDp: Int, palette: TempPalette,
+): ImageProvider {
     val k = 3f
     val w = (widthDp * k).toInt().coerceAtLeast(2)
     val h = (heightDp * k).toInt().coerceAtLeast(2)
     val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     val c = Canvas(bmp)
     val p = Paint(Paint.ANTI_ALIAS_FLAG)
-    val n = conds.size
+    val n = sky.size
     val col = w.toFloat() / n
     val bandY = 4 * k
     val bandH = 6 * k
@@ -179,23 +182,21 @@ private fun lineChart(conds: List<Condition>, lines: List<List<Double>>, labels:
     c.drawRoundRect(RectF(0f, bandY, w.toFloat(), bandY + bandH), bandH / 2, bandH / 2, p)
     var start = 0
     for (i in 1..n) {
-        if (i == n || conds[i] != conds[start]) {
-            p.color = WeatherPalette.band(conds[start], true).toArgb()
+        if (i == n || sky[i] != sky[start]) {
+            p.color = WeatherPalette.band(sky[start].first, sky[start].second).toArgb()
             c.drawRoundRect(RectF(start * col + 1f, bandY, i * col - 1f, bandY + bandH), bandH / 2, bandH / 2, p)
             start = i
         }
     }
 
-    val all = lines.flatten()
-    val lo = all.min()
-    val hi = all.max()
+    val (lo, hi) = scale
     val top = bandY + bandH + 26 * k
     val bottom = h - (if (lines.size > 1) 26 else 6) * k
     val xs = List(n) { (it + 0.5f) * col }
     lines.forEachIndexed { li, values ->
         val alpha = if (li == 0) 0xFF else 0x99
         val ys = values.map {
-            val f = if (hi - lo < 0.5) 0.5 else (it - lo) / (hi - lo)
+            val f = if (hi - lo < 0.5) 0.5 else ((it - lo) / (hi - lo)).coerceIn(0.0, 1.0)
             bottom - f.toFloat() * (bottom - top).coerceAtLeast(1f)
         }
         val path = Path().apply {
@@ -210,7 +211,7 @@ private fun lineChart(conds: List<Condition>, lines: List<List<Double>>, labels:
                 )
             }
         }
-        val colors = values.map { (WeatherPalette.temperature(it, palette).toArgb() and 0x00FFFFFF) or (alpha shl 24) }
+        val colors = temps[li].map { (WeatherPalette.temperature(it, palette).toArgb() and 0x00FFFFFF) or (alpha shl 24) }
         p.style = Paint.Style.STROKE
         p.strokeWidth = 2.5f * k
         p.strokeCap = Paint.Cap.ROUND
@@ -332,10 +333,9 @@ private fun CurrentColumn(m: WidgetModel, modifier: GlanceModifier, inner: Int, 
             m.feelsLike?.takeIf { temp.length < 4 }?.let { Text("/${m.units.temp(it)}", style = W.style(15, W.secondary), maxLines = 1, modifier = GlanceModifier.padding(start = 2.dp, bottom = 6.dp)) }
         }
         if (avail >= 100) {
-            val iconDp = if (avail >= 150) 34 else 26
-            Row(GlanceModifier.fillMaxWidth().height((iconDp + 2).dp), verticalAlignment = Alignment.CenterVertically) {
-                Image(icon(m.condition, m.isDay, 96), contentDescription = m.condition.label, modifier = GlanceModifier.size(iconDp.dp))
-                Spacer(GlanceModifier.width(4.dp))
+            Row(GlanceModifier.fillMaxWidth().height(26.dp), verticalAlignment = Alignment.CenterVertically) {
+                Image(skyPill(WeatherPalette.band(m.condition, m.isDay), 22, 8), contentDescription = null, modifier = GlanceModifier.size(22.dp, 8.dp))
+                Spacer(GlanceModifier.width(6.dp))
                 Text(m.condition.label, style = W.style(13), maxLines = 1)
             }
         }
@@ -367,7 +367,8 @@ private class ChartRow(val cells: List<String>, val size: Int, val colors: List<
 /** Header labels, a sky band with temperature line(s), then rows of values. An icon column is added when rows carry icons. */
 @Composable
 private fun Chart(
-    labels: List<String>, conds: List<Condition>, lines: List<List<Double>>, lineLabels: List<List<String>>, rows: List<ChartRow>,
+    labels: List<String>, sky: List<Pair<Condition, Boolean>>, lines: List<List<Double>>, scale: Pair<Double, Double>, temps: List<List<Double>>,
+    lineLabels: List<List<String>>, rows: List<ChartRow>,
     modifier: GlanceModifier, height: Int, widthDp: Int, palette: TempPalette,
 ) {
     val hourRow = if (height >= 95) HOUR_ROW else 14
@@ -391,7 +392,7 @@ private fun Chart(
                 }
             }
             Image(
-                lineChart(conds, lines, lineLabels, widthDp - (if (iconCol) 18 else 0), chart, palette),
+                lineChart(sky, lines, scale, temps, lineLabels, widthDp - (if (iconCol) 18 else 0), chart, palette),
                 contentDescription = null,
                 contentScale = ContentScale.FillBounds,
                 modifier = GlanceModifier.fillMaxWidth().height(chart.dp),
@@ -418,7 +419,11 @@ private fun HourChart(m: WidgetModel, modifier: GlanceModifier, count: Int, heig
         if (showWind) add(ChartRow(hours.map { "${UnitFormatter.arrow(it.windDirection)}${m.units.windValue(it.windSpeed)}" }, 13, hours.map { W.secondary }, icon = R.drawable.ic_wind))
         if (height >= 96) add(ChartRow(hours.map { "${it.precipProbability}%" }, 13, hours.map { if (it.precipProbability >= 20) W.precip else W.tertiary }, icon = if (showWind) R.drawable.ic_rain else null))
     }
-    Chart(hours.map { m.time.hour(it.time) }, hours.map { it.condition }, listOf(hours.map { it.temperature }), listOf(hours.map { m.units.temp(it.temperature) }), rows, modifier, height, widthDp, m.palette)
+    val shown = hours.map { m.units.tempValue(it.temperature).toDouble() }
+    val span = m.hours.drop(1).take(24).map { m.units.tempValue(it.temperature).toDouble() }
+    Chart(
+        hours.map { m.time.hour(it.time) }, hours.map { it.condition to it.isDay }, listOf(shown), span.min() to span.max(), listOf(hours.map { it.temperature }),
+        listOf(hours.map { m.units.temp(it.temperature) }), rows, modifier, height, widthDp, m.palette)
 }
 
 /** The coming days: sky band and high and low lines with their temperatures, then rain chance. */
@@ -430,7 +435,10 @@ private fun DayChart(m: WidgetModel, modifier: GlanceModifier, count: Int, heigh
         if (height >= 110) add(ChartRow(days.map { "${it.precipProbability}%" }, 13, days.map { if (it.precipProbability >= 20) W.precip else W.tertiary }))
     }
     val labels = days.mapIndexed { i, d -> if (i == 0) "Today" else m.time.weekday(d.date + 12 * 3600) }
-    Chart(labels, days.map { it.condition }, listOf(days.map { it.tempMax }, days.map { it.tempMin }), listOf(days.map { m.units.temp(it.tempMax) }, days.map { m.units.temp(it.tempMin) }), rows, modifier, height, widthDp, m.palette)
+    Chart(labels, days.map { it.condition to true }, listOf(days.map { m.units.tempValue(it.tempMax).toDouble() }, days.map { m.units.tempValue(it.tempMin).toDouble() }),
+        m.days.take(7).let { w -> m.units.tempValue(w.minOf { it.tempMin }).toDouble() to m.units.tempValue(w.maxOf { it.tempMax }).toDouble() },
+        listOf(days.map { it.tempMax }, days.map { it.tempMin }),
+        listOf(days.map { m.units.temp(it.tempMax) }, days.map { m.units.temp(it.tempMin) }), rows, modifier, height, widthDp, m.palette)
 }
 
 class ToggleViewAction : ActionCallback {
@@ -448,6 +456,16 @@ private fun pill(widthDp: Int, heightDp: Int): ImageProvider {
     val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     val p = Paint(Paint.ANTI_ALIAS_FLAG)
     p.color = 0x40FFFFFF
+    Canvas(bmp).drawRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), h / 2f, h / 2f, p)
+    return ImageProvider(bmp)
+}
+
+private fun skyPill(color: Color, widthDp: Int, heightDp: Int): ImageProvider {
+    val w = widthDp * 3
+    val h = heightDp * 3
+    val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    p.color = color.toArgb()
     Canvas(bmp).drawRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), h / 2f, h / 2f, p)
     return ImageProvider(bmp)
 }
@@ -481,7 +499,9 @@ private fun DayRows(m: WidgetModel, count: Int, wide: Boolean) {
                     modifier = GlanceModifier.width(if (wide) 70.dp else 56.dp),
                     maxLines = 1,
                 )
-                Image(icon(d.condition, true, 64), contentDescription = d.condition.label, modifier = GlanceModifier.size(if (wide) 26.dp else 22.dp))
+                Box(GlanceModifier.size(if (wide) 30.dp else 26.dp, 22.dp), contentAlignment = Alignment.CenterStart) {
+                    Image(skyPill(WeatherPalette.band(d.condition, true), 22, 8), contentDescription = d.condition.label, modifier = GlanceModifier.size(22.dp, 8.dp))
+                }
                 if (wide) {
                     Text(
                         if (d.precipProbability >= 20) "${d.precipProbability}%" else "",

@@ -32,7 +32,7 @@ class WeatherRepository(
         return locks.getOrPut(key) { Mutex() }.withLock {
             val now = System.currentTimeMillis() / 1000
             val cached = cached(place)
-            if (!force && cached != null && now - cached.fetchedAt < maxAgeSeconds && cached.sameSpot(place)) {
+            if (!force && cached != null && now - cached.fetchedAt < maxAgeSeconds && cached.sameSpot(place) && cached.air?.hourly?.isEmpty() != true) {
                 return@withLock cached.copy(place = place)
             }
             fetch(place, now).also { save(key, it) }

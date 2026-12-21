@@ -57,6 +57,9 @@ private val sheetCards = setOf(
 
 fun hasSheet(card: HomeCard) = card in sheetCards
 
+fun hasSheet(card: HomeCard, bundle: WeatherBundle) =
+    hasSheet(card) && (card != HomeCard.AirQuality || bundle.air?.europeanAqi != null)
+
 private class Band(val label: String, val from: Double, val color: Color)
 
 private class SheetData(
@@ -103,8 +106,10 @@ fun DetailSheetContent(card: HomeCard, bundle: WeatherBundle, now: Long, modifie
         Spacer(Modifier.height(4.dp))
         Text(data.value, style = MaterialTheme.typography.headlineLarge.copy(fontSize = 44.sp, lineHeight = 48.sp), color = c.text)
         Spacer(Modifier.height(18.dp))
-        HourChart(data, time)
-        Spacer(Modifier.height(18.dp))
+        if (data.values.size >= 2) {
+            HourChart(data, time)
+            Spacer(Modifier.height(18.dp))
+        }
         data.facts.forEachIndexed { i, (k, v) ->
             if (i > 0) HorizontalDivider(color = c.divider)
             Row(Modifier.fillMaxWidth().padding(vertical = 11.dp)) {
@@ -366,10 +371,7 @@ private fun sheetData(card: HomeCard, bundle: WeatherBundle, now: Long, u: UnitF
             val air = bundle.air ?: return null
             val aqi = air.europeanAqi ?: return null
             val series = air.hourly.filter { it.time + 3600 > now }.take(48)
-            if (series.size < 2) return null
             val n24 = series.take(24)
-            val worst = n24.maxBy { it.europeanAqi }
-            val best = n24.minBy { it.europeanAqi }
             fun ug(v: Double?) = v?.let { "${it.roundToInt()} \u00b5g/m\u00b3" }
             SheetData(
                 "Air quality", "$aqi \u00b7 ${europeanAqiLabel(aqi)}",
@@ -380,8 +382,8 @@ private fun sheetData(card: HomeCard, bundle: WeatherBundle, now: Long, u: UnitF
                     ug(air.pm10)?.let { "PM10" to it },
                     ug(air.ozone)?.let { "Ozone" to it },
                     ug(air.no2)?.let { "Nitrogen dioxide" to it },
-                    "Worst next 24h" to "${worst.europeanAqi} (${europeanAqiLabel(worst.europeanAqi)}) at ${time.clock(worst.time)}",
-                    "Best next 24h" to "${best.europeanAqi} (${europeanAqiLabel(best.europeanAqi)}) at ${time.clock(best.time)}",
+                    n24.maxByOrNull { it.europeanAqi }?.let { "Worst next 24h" to "${it.europeanAqi} (${europeanAqiLabel(it.europeanAqi)}) at ${time.clock(it.time)}" },
+                    n24.minByOrNull { it.europeanAqi }?.let { "Best next 24h" to "${it.europeanAqi} (${europeanAqiLabel(it.europeanAqi)}) at ${time.clock(it.time)}" },
                 ),
                 bands = aqiBands, marker = aqi.toDouble(), floor = 0.0,
             )

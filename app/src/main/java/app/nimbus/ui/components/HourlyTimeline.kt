@@ -39,6 +39,8 @@ import app.nimbus.ui.theme.WeatherPalette
 
 private val COLUMN = 58.dp
 
+private data class Run(val start: Int, val end: Int, val condition: Condition, val day: Boolean)
+
 /**
  * 24-hour timeline: a condition band (Dark Sky's signature strip), a smooth
  * temperature curve, chance of precipitation, wind and the hour, all in one horizontally
@@ -50,7 +52,9 @@ fun HourlyCard(bundle: WeatherBundle, now: Long, modifier: Modifier = Modifier) 
     val time = f.time(bundle)
     val upcoming = bundle.copy(hourly = bundle.hourly.filter { it.time + 3600 > now })
     NimbusCard(modifier, padding = 0.dp) {
-        Box(Modifier.height(18.dp))
+        Spacer(Modifier.height(16.dp))
+        SectionLabel("Next 24 hours", Modifier.padding(horizontal = 16.dp))
+        Spacer(Modifier.height(8.dp))
         HourlyTimeline(upcoming)
         Spacer(Modifier.height(14.dp))
     }
@@ -75,11 +79,11 @@ fun HourlyTimeline(bundle: WeatherBundle, modifier: Modifier = Modifier) {
 
     // Runs of the same condition, for the band and its labels.
     val runs = remember(bundle.fetchedAt, hours.firstOrNull()?.time, hours.size) {
-        val out = mutableListOf<Triple<Int, Int, Condition>>()
+        val out = mutableListOf<Run>()
         var start = 0
         for (i in 1..hours.size) {
-            if (i == hours.size || hours[i].condition != hours[start].condition) {
-                out += Triple(start, i, hours[start].condition)
+            if (i == hours.size || hours[i].condition != hours[start].condition || hours[i].isDay != hours[start].isDay) {
+                out += Run(start, i, hours[start].condition, hours[start].isDay)
                 start = i
             }
         }
@@ -102,10 +106,10 @@ fun HourlyTimeline(bundle: WeatherBundle, modifier: Modifier = Modifier) {
                 clipRect(0f, bandY, totalW, bandY + bandH) {
                     drawRoundRect(c.divider, Offset(0f, bandY), Size(totalW, bandH), CornerRadius(bandH / 2))
                 }
-                runs.forEach { (s, e, cond) ->
+                runs.forEach { (s, e, cond, day) ->
                     val x0 = s * col + 1f
                     val w = (e - s) * col - 2f
-                    drawRoundRect(WeatherPalette.band(cond, c.isDark), Offset(x0, bandY), Size(w, bandH), CornerRadius(bandH / 2))
+                    drawRoundRect(WeatherPalette.band(cond, day), Offset(x0, bandY), Size(w, bandH), CornerRadius(bandH / 2))
                     val label = measurer.measure(cond.label, bandLabel)
                     if (label.size.width < w - 4.dp.toPx()) {
                         drawText(label, topLeft = Offset(x0 + 2.dp.toPx(), 2.dp.toPx()))
