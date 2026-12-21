@@ -74,6 +74,7 @@ fun HourlyTimeline(bundle: WeatherBundle, modifier: Modifier = Modifier) {
     val popStyle = TextStyle(fontFamily = Inter, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = c.precip)
     val popLowStyle = popStyle.copy(color = c.textTertiary)
     val windStyle = TextStyle(fontFamily = Inter, fontSize = 11.sp, color = c.textSecondary)
+    val amountStyle = TextStyle(fontFamily = Inter, fontSize = 10.sp, fontWeight = FontWeight.Medium, color = c.precip)
     val hourStyle = TextStyle(fontFamily = Inter, fontSize = 12.sp, color = c.textSecondary)
     val dayStyle = TextStyle(fontFamily = Inter, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.text)
 
@@ -94,7 +95,7 @@ fun HourlyTimeline(bundle: WeatherBundle, modifier: Modifier = Modifier) {
     val tMax = temps.max()
 
     Box(modifier.horizontalScroll(rememberScrollState())) {
-        Canvas(Modifier.width(COLUMN * hours.size + 24.dp).height(168.dp)) {
+        Canvas(Modifier.width(COLUMN * hours.size + 24.dp).height(206.dp)) {
             val pad = 12.dp.toPx()
             val col = COLUMN.toPx()
             translate(left = pad) {
@@ -148,13 +149,29 @@ fun HourlyTimeline(bundle: WeatherBundle, modifier: Modifier = Modifier) {
                     drawText(t, topLeft = Offset(p.x - t.size.width / 2 + 2.dp.toPx(), p.y - t.size.height - 6.dp.toPx()))
                 }
 
+                // Rain amount bars with the amount on the tallest ones.
+                val laneBase = 134.dp.toPx()
+                val laneMax = 26.dp.toPx()
+                drawLine(c.divider, Offset(0f, laneBase), Offset(totalW, laneBase), 1.dp.toPx())
+                hours.forEachIndexed { i, h ->
+                    if (h.precipitation <= 0) return@forEachIndexed
+                    val bh = maxOf(4.dp.toPx(), (h.precipitation / 4.0).coerceAtMost(1.0).toFloat() * laneMax)
+                    val bw = 22.dp.toPx()
+                    val cx = i * col + col / 2
+                    drawRoundRect(c.precip, Offset(cx - bw / 2, laneBase - bh - 1.dp.toPx()), Size(bw, bh), CornerRadius(4.dp.toPx()))
+                    if (bh > 14.dp.toPx()) {
+                        val t = measurer.measure(f.units.precip(h.precipitation).substringBefore(' '), amountStyle)
+                        drawText(t, topLeft = Offset(cx - t.size.width / 2, laneBase - bh - 1.dp.toPx() - t.size.height - 1.dp.toPx()))
+                    }
+                }
+
                 // Hour labels (day name at midnight), chance of precipitation and wind.
                 hours.forEachIndexed { i, h ->
                     val cx = i * col + col / 2
                     val pop = measurer.measure("${h.precipProbability}%", if (h.precipProbability >= 20) popStyle else popLowStyle)
-                    drawText(pop, topLeft = Offset(cx - pop.size.width / 2, 126.dp.toPx()))
+                    drawText(pop, topLeft = Offset(cx - pop.size.width / 2, 164.dp.toPx()))
                     val wind = measurer.measure("${UnitFormatter.arrow(h.windDirection)} ${f.units.wind(h.windSpeed)}", windStyle)
-                    drawText(wind, topLeft = Offset(cx - wind.size.width / 2, 146.dp.toPx()))
+                    drawText(wind, topLeft = Offset(cx - wind.size.width / 2, 184.dp.toPx()))
                     val midnight = time.hourOfDay(h.time) == 0
                     val label = when {
                         i == 0 -> "Now"
@@ -162,10 +179,10 @@ fun HourlyTimeline(bundle: WeatherBundle, modifier: Modifier = Modifier) {
                         else -> time.hour(h.time)
                     }
                     val t = measurer.measure(label, if (midnight || i == 0) dayStyle else hourStyle)
-                    drawText(t, topLeft = Offset(cx - t.size.width / 2, 108.dp.toPx()))
+                    drawText(t, topLeft = Offset(cx - t.size.width / 2, 146.dp.toPx()))
                     if (midnight && i > 0) {
                         drawLine(
-                            c.divider, Offset(i * col, 40.dp.toPx()), Offset(i * col, 164.dp.toPx()),
+                            c.divider, Offset(i * col, 40.dp.toPx()), Offset(i * col, 202.dp.toPx()),
                             1.dp.toPx(),
                         )
                     }
