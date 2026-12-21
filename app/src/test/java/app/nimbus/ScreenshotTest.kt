@@ -189,7 +189,8 @@ class ScreenshotTest {
     }
 
     @OptIn(ExperimentalGlanceRemoteViewsApi::class)
-    private fun widget(name: String, inner: NimbusWidget, w: Int, h: Int, dark: Boolean, palette: app.nimbus.domain.TempPalette = app.nimbus.domain.TempPalette.Current, daily: Boolean = false) {
+    private fun widget(name: String, inner: NimbusWidget, w: Int, h: Int, dark: Boolean, palette: app.nimbus.domain.TempPalette = app.nimbus.domain.TempPalette.Current, daily: Boolean = false, fontScale: Float = 1f) {
+        RuntimeEnvironment.setFontScale(fontScale)
         if (dark) RuntimeEnvironment.setQualifiers("+night")
         val context = ApplicationProvider.getApplicationContext<Context>()
         val bundle = SampleData.rainy()
@@ -228,6 +229,12 @@ class ScreenshotTest {
     @Test fun widgetCompactLowDark() = widget("widget_compact_low_dark", NimbusWidget(), 330, 90, true)
     @Test fun widgetMediumLight() = widget("widget_medium_light", NimbusWidget(), 360, 170, false)
     @Test fun widgetMediumDailyDark() = widget("widget_medium_daily_dark", NimbusWidget(), 360, 170, true, daily = true)
+    @Test fun widgetTinyDark() = widget("widget_tiny_dark", NimbusWidget(), 110, 110, true)
+    @Test fun widgetNarrowWideDark() = widget("widget_narrow_wide_dark", NimbusWidget(), 250, 120, true)
+    @Test fun widgetNarrowTallDark() = widget("widget_narrow_tall_dark", NimbusWidget(), 120, 250, true)
+    @Test fun widgetMediumBigFontDark() = widget("widget_medium_bigfont_dark", NimbusWidget(), 360, 170, true, fontScale = 1.3f)
+    @Test fun widgetCompactBigFontDark() = widget("widget_compact_bigfont_dark", NimbusWidget(), 330, 110, true, fontScale = 1.3f)
+    @Test fun widgetSmallBigFontDark() = widget("widget_small_bigfont_dark", NimbusWidget(), 170, 170, true, fontScale = 1.3f)
     @Test fun widgetMediumDark() = widget("widget_medium_dark", NimbusWidget(), 360, 170, true)
     @Test fun widgetWideTallDark() = widget("widget_wide_tall_dark", NimbusWidget(), 360, 250, true)
     @Test fun widgetLargeLight() = widget("widget_large_light", NimbusWidget(), 360, 380, false)
