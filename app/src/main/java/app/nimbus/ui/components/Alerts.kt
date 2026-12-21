@@ -43,7 +43,7 @@ import app.nimbus.ui.theme.WeatherPalette
 fun AlertChip(alert: WeatherAlert, more: Int, time: TimeFormat, now: Long, onClick: () -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
     val c = Nimbus.colors
     val color = WeatherPalette.severity(alert.severity)
-    val shape = RoundedCornerShape(50)
+    val shape = RoundedCornerShape(20.dp)
     Row(
         modifier
             .clip(shape)
@@ -64,9 +64,9 @@ fun AlertChip(alert: WeatherAlert, more: Int, time: TimeFormat, now: Long, onCli
             },
             style = MaterialTheme.typography.labelLarge,
             color = c.text,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false),
+            modifier = Modifier.weight(1f, fill = false).padding(vertical = 6.dp),
         )
         IconButton(onClick = onDismiss, modifier = Modifier.size(36.dp)) {
             Icon(Icons.Filled.Close, contentDescription = "Dismiss", tint = c.textSecondary, modifier = Modifier.size(16.dp))

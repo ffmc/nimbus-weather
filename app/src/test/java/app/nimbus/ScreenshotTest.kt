@@ -160,6 +160,12 @@ class ScreenshotTest {
     @Test fun sheetPressure() = sheet(HomeCard.Pressure)
     @Config(qualifiers = "w400dp-h900dp-xxhdpi")
     @Test fun sheetVisibility() = sheet(HomeCard.Visibility)
+    @Config(qualifiers = "w400dp-h900dp-xxhdpi")
+    @Test fun sheetAirQuality() = sheet(HomeCard.AirQuality)
+    @Config(qualifiers = "w400dp-h1000dp-xxhdpi")
+    @Test fun sheetSun() = sheet(HomeCard.Sun)
+    @Config(qualifiers = "w400dp-h1000dp-xxhdpi")
+    @Test fun sheetMoon() = sheet(HomeCard.Moon)
 
     @Test fun settingsDark() {
         compose.setContent {
@@ -175,15 +181,15 @@ class ScreenshotTest {
     // ---- widgets ----
 
     /** Wraps a Nimbus widget so it renders a fixed model instead of loading data. */
-    private class Fixed(private val inner: NimbusWidget, private val model: WidgetModel) : GlanceAppWidget() {
+    private class Fixed(private val inner: NimbusWidget, private val model: WidgetModel, private val daily: Boolean) : GlanceAppWidget() {
         override val sizeMode = SizeMode.Exact
         override suspend fun provideGlance(context: Context, id: GlanceId) {
-            provideContent { inner.Frame(model) }
+            provideContent { inner.Frame(model, daily) }
         }
     }
 
     @OptIn(ExperimentalGlanceRemoteViewsApi::class)
-    private fun widget(name: String, inner: NimbusWidget, w: Int, h: Int, dark: Boolean, palette: app.nimbus.domain.TempPalette = app.nimbus.domain.TempPalette.Current) {
+    private fun widget(name: String, inner: NimbusWidget, w: Int, h: Int, dark: Boolean, palette: app.nimbus.domain.TempPalette = app.nimbus.domain.TempPalette.Current, daily: Boolean = false) {
         if (dark) RuntimeEnvironment.setQualifiers("+night")
         val context = ApplicationProvider.getApplicationContext<Context>()
         val bundle = SampleData.rainy()
@@ -191,7 +197,7 @@ class ScreenshotTest {
             bundle, SampleData.NOW + 60, UnitFormatter(UnitSystem.Metric),
             TimeFormat(bundle.utcOffsetSeconds, true, Locale.UK), palette,
         )
-        val views = runBlocking { Fixed(inner, model).compose(context, size = DpSize(w.dp, h.dp)) }
+        val views = runBlocking { Fixed(inner, model, daily).compose(context, size = DpSize(w.dp, h.dp)) }
         val density = context.resources.displayMetrics.density
         val pad = (20 * density).toInt()
         val frame = FrameLayout(context).apply {
@@ -221,6 +227,7 @@ class ScreenshotTest {
     @Test fun widgetCompactDark() = widget("widget_compact_dark", NimbusWidget(), 330, 110, true)
     @Test fun widgetCompactLowDark() = widget("widget_compact_low_dark", NimbusWidget(), 330, 90, true)
     @Test fun widgetMediumLight() = widget("widget_medium_light", NimbusWidget(), 360, 170, false)
+    @Test fun widgetMediumDailyDark() = widget("widget_medium_daily_dark", NimbusWidget(), 360, 170, true, daily = true)
     @Test fun widgetMediumDark() = widget("widget_medium_dark", NimbusWidget(), 360, 170, true)
     @Test fun widgetWideTallDark() = widget("widget_wide_tall_dark", NimbusWidget(), 360, 250, true)
     @Test fun widgetLargeLight() = widget("widget_large_light", NimbusWidget(), 360, 380, false)

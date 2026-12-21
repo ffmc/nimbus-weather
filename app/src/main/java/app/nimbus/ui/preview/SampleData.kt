@@ -1,5 +1,6 @@
 package app.nimbus.ui.preview
 
+import app.nimbus.domain.AirHour
 import app.nimbus.domain.AirQuality
 import app.nimbus.domain.CurrentConditions
 import app.nimbus.domain.DayPoint
@@ -75,7 +76,8 @@ object SampleData {
             },
             hourly = hourly,
             daily = daily,
-            air = AirQuality(europeanAqi = 18, usAqi = 22, pm25 = 4.2, pm10 = 9.0, ozone = 61.0, no2 = 8.0, pollen = mapOf("Grass" to 34.0, "Birch" to 12.0, "Alder" to 3.0)),
+            air = AirQuality(europeanAqi = 18, usAqi = 22, pm25 = 4.2, pm10 = 9.0, ozone = 61.0, no2 = 8.0, pollen = mapOf("Grass" to 34.0, "Birch" to 12.0, "Alder" to 3.0),
+                hourly = List(48) { AirHour(NOW + it * 3600L, 18 + (12 * sin(it / 48.0 * 2 * PI)).toInt() + it / 6) }),
             alerts = listOf(
                 WeatherAlert(
                     id = "pt-1", event = "Yellow rain warning",

@@ -43,6 +43,7 @@ import app.nimbus.domain.HomeCard
 import app.nimbus.domain.TimeFormat
 import app.nimbus.domain.UnitFormatter
 import app.nimbus.domain.WeatherBundle
+import app.nimbus.domain.europeanAqiLabel
 import app.nimbus.ui.theme.Inter
 import app.nimbus.ui.theme.LocalTempPalette
 import app.nimbus.ui.theme.Nimbus
@@ -51,7 +52,7 @@ import kotlin.math.roundToInt
 
 private val sheetCards = setOf(
     HomeCard.Wind, HomeCard.Humidity, HomeCard.Uv, HomeCard.FeelsLike,
-    HomeCard.Precipitation, HomeCard.Pressure, HomeCard.Visibility,
+    HomeCard.Precipitation, HomeCard.Pressure, HomeCard.Visibility, HomeCard.AirQuality, HomeCard.Sun, HomeCard.Moon,
 )
 
 fun hasSheet(card: HomeCard) = card in sheetCards
@@ -90,6 +91,8 @@ fun DetailSheet(card: HomeCard, bundle: WeatherBundle, now: Long, onDismiss: () 
 
 @Composable
 fun DetailSheetContent(card: HomeCard, bundle: WeatherBundle, now: Long, modifier: Modifier = Modifier) {
+    if (card == HomeCard.Sun) return SunSheetContent(bundle, now, modifier)
+    if (card == HomeCard.Moon) return MoonSheetContent(bundle, now, modifier)
     val f = LocalFormats.current
     val time = f.time(bundle)
     val palette = LocalTempPalette.current
@@ -359,9 +362,38 @@ private fun sheetData(card: HomeCard, bundle: WeatherBundle, now: Long, u: UnitF
             ),
             bands = visibilityBands, marker = cur.visibility, floor = 0.0, ceiling = 25_000.0,
         )
+        HomeCard.AirQuality -> {
+            val air = bundle.air ?: return null
+            val aqi = air.europeanAqi ?: return null
+            val series = air.hourly.filter { it.time + 3600 > now }.take(48)
+            if (series.size < 2) return null
+            val n24 = series.take(24)
+            val worst = n24.maxBy { it.europeanAqi }
+            val best = n24.minBy { it.europeanAqi }
+            fun ug(v: Double?) = v?.let { "${it.roundToInt()} \u00b5g/m\u00b3" }
+            SheetData(
+                "Air quality", "$aqi \u00b7 ${europeanAqiLabel(aqi)}",
+                series.map { it.time }, series.map { it.europeanAqi.toDouble() }, false, { WeatherPalette.aqi(it.roundToInt()) }, { "${it.roundToInt()}" },
+                listOfNotNull(
+                    air.usAqi?.let { "US AQI" to "$it" },
+                    ug(air.pm25)?.let { "PM2.5" to it },
+                    ug(air.pm10)?.let { "PM10" to it },
+                    ug(air.ozone)?.let { "Ozone" to it },
+                    ug(air.no2)?.let { "Nitrogen dioxide" to it },
+                    "Worst next 24h" to "${worst.europeanAqi} (${europeanAqiLabel(worst.europeanAqi)}) at ${time.clock(worst.time)}",
+                    "Best next 24h" to "${best.europeanAqi} (${europeanAqiLabel(best.europeanAqi)}) at ${time.clock(best.time)}",
+                ),
+                bands = aqiBands, marker = aqi.toDouble(), floor = 0.0,
+            )
+        }
         else -> null
     }
 }
+
+private val aqiBands = listOf(
+    Band("Good", 0.0, WeatherPalette.aqi(10)), Band("Fair", 20.0, WeatherPalette.aqi(30)), Band("Moderate", 40.0, WeatherPalette.aqi(50)),
+    Band("Poor", 60.0, WeatherPalette.aqi(70)), Band("V. poor", 80.0, WeatherPalette.aqi(90)), Band("Extreme", 100.0, WeatherPalette.aqi(120)),
+)
 
 private val WIND_COLOR = Color(0xFF22B8A0)
 private val RAIN_COLOR = Color(0xFF3D86DA)

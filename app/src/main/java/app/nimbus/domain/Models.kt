@@ -78,6 +78,7 @@ data class HourPoint(
     val windSpeed: Double,
     val uvIndex: Double,
     val windDirection: Int = 0,
+    val cloudCover: Int = 0,
     val humidity: Int = 0,
     val dewPoint: Double = 0.0,
     val pressure: Double = 0.0,
@@ -112,7 +113,11 @@ data class AirQuality(
     val ozone: Double? = null,
     val no2: Double? = null,
     val pollen: Map<String, Double> = emptyMap(),
+    val hourly: List<AirHour> = emptyList(),
 )
+
+@Serializable
+data class AirHour(val time: Long, val europeanAqi: Int)
 
 @Serializable
 enum class Severity { Minor, Moderate, Severe, Extreme, Unknown }

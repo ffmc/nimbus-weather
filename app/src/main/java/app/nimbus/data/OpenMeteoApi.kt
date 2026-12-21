@@ -1,5 +1,6 @@
 package app.nimbus.data
 
+import app.nimbus.domain.AirHour
 import app.nimbus.domain.AirQuality
 import app.nimbus.domain.CurrentConditions
 import app.nimbus.domain.DayPoint
@@ -50,14 +51,21 @@ class OpenMeteoApi(private val http: OkHttpClient, private val json: Json) {
         val url = "https://air-quality-api.open-meteo.com/v1/air-quality".toHttpUrl().newBuilder()
             .addQueryParameter("latitude", "%.4f".format(Locale.US, lat))
             .addQueryParameter("longitude", "%.4f".format(Locale.US, lon))
+            .addQueryParameter("timeformat", "unixtime")
+            .addQueryParameter("forecast_hours", "48")
             .addQueryParameter("current", "european_aqi,us_aqi,pm2_5,pm10,ozone,nitrogen_dioxide,$POLLEN")
+            .addQueryParameter("hourly", "european_aqi")
             .build()
         return parseAirQuality(http.getString(url))
     }
 
     fun parseAirQuality(body: String): AirQuality {
-        val c = json.decodeFromString<AirDto>(body).current ?: return AirQuality()
+        val dto = json.decodeFromString<AirDto>(body)
+        val c = dto.current ?: return AirQuality()
+        val times = dto.hourly?.time.orEmpty()
+        val aqis = dto.hourly?.europeanAqi.orEmpty()
         return AirQuality(
+            hourly = times.indices.mapNotNull { i -> aqis.getOrNull(i)?.let { AirHour(times[i], it.toInt()) } },
             europeanAqi = c.europeanAqi?.toInt(),
             usAqi = c.usAqi?.toInt(),
             pm25 = c.pm25,
@@ -101,7 +109,7 @@ class OpenMeteoApi(private val http: OkHttpClient, private val json: Json) {
             "weather_code,cloud_cover,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m," +
             "visibility,dew_point_2m,uv_index"
         const val HOURLY = "temperature_2m,apparent_temperature,precipitation_probability,precipitation," +
-            "weather_code,is_day,wind_speed_10m,wind_direction_10m,uv_index,relative_humidity_2m,dew_point_2m,pressure_msl,visibility"
+            "weather_code,is_day,cloud_cover,wind_speed_10m,wind_direction_10m,uv_index,relative_humidity_2m,dew_point_2m,pressure_msl,visibility"
         const val POLLEN = "alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,olive_pollen,ragweed_pollen"
         const val DAILY = "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max," +
             "precipitation_sum,sunrise,sunset,uv_index_max,wind_speed_10m_max,wind_direction_10m_dominant"
@@ -155,6 +163,7 @@ private class ForecastDto(
                     precipitation = h.precipitation.at(i),
                     weatherCode = h.weatherCode.at(i).toInt(),
                     isDay = h.isDay.at(i, 1.0) > 0.5,
+                    cloudCover = h.cloudCover.at(i).toInt(),
                     windSpeed = h.windSpeed.at(i),
                     uvIndex = h.uvIndex.at(i),
                     windDirection = h.windDirection.at(i).toInt(),
@@ -235,6 +244,7 @@ private class HourlyDto(
     val precipitation: List<Double?>? = null,
     @SerialName("weather_code") val weatherCode: List<Double?>? = null,
     @SerialName("is_day") val isDay: List<Double?>? = null,
+    @SerialName("cloud_cover") val cloudCover: List<Double?>? = null,
     @SerialName("wind_speed_10m") val windSpeed: List<Double?>? = null,
     @SerialName("wind_direction_10m") val windDirection: List<Double?>? = null,
     @SerialName("uv_index") val uvIndex: List<Double?>? = null,
@@ -260,7 +270,13 @@ private class DailyDto(
 )
 
 @Serializable
-private class AirDto(val current: AirCurrentDto? = null)
+private class AirDto(val current: AirCurrentDto? = null, val hourly: AirHourlyDto? = null)
+
+@Serializable
+private class AirHourlyDto(
+    val time: List<Long>? = null,
+    @SerialName("european_aqi") val europeanAqi: List<Double?>? = null,
+)
 
 @Serializable
 private class AirCurrentDto(

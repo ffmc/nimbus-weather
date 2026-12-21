@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -32,6 +33,7 @@ import app.nimbus.domain.HomeCard
 import app.nimbus.domain.MoonPhase
 import app.nimbus.domain.UnitFormatter
 import app.nimbus.domain.WeatherBundle
+import app.nimbus.domain.Astro
 import app.nimbus.domain.europeanAqiLabel
 import app.nimbus.domain.uvLabel
 import app.nimbus.ui.theme.Nimbus
@@ -118,7 +120,7 @@ fun DetailTile(card: HomeCard, bundle: WeatherBundle, now: Long, modifier: Modif
             Tile("Visibility", u.visibility(v), note, modifier)
         }
         HomeCard.Sun -> SunCard(bundle, now)
-        HomeCard.Moon -> MoonCard(now)
+        HomeCard.Moon -> MoonCard(bundle, now)
         else -> {}
     }
 }
@@ -295,6 +297,12 @@ private fun SunCard(bundle: WeatherBundle, now: Long) {
         if (tomorrow != null) {
             val delta = ((tomorrow.sunset - tomorrow.sunrise) - (set - rise)) / 60
             Spacer(Modifier.height(10.dp))
+            val untilText = when {
+                now < rise -> "Sunrise in ${(rise - now) / 3600}h ${(rise - now) % 3600 / 60}m"
+                now < set -> "Sunset in ${(set - now) / 3600}h ${(set - now) % 3600 / 60}m"
+                else -> tomorrow.sunrise.takeIf { it > now }?.let { "Sunrise in ${(it - now) / 3600}h ${(it - now) % 3600 / 60}m" }
+            }
+            untilText?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = c.text) }
             Text(
                 when {
                     delta > 0 -> "Tomorrow will be $delta min longer."
@@ -319,9 +327,20 @@ private fun LabeledValue(label: String, value: String, modifier: Modifier, align
 }
 
 @Composable
-private fun MoonCard(now: Long) {
+private fun MoonCard(bundle: WeatherBundle, now: Long) {
     val c = Nimbus.colors
+    val time = LocalFormats.current.time(bundle)
     val moon = MoonPhase.at(now)
+    val next = remember(now / 600, bundle.place.id) {
+        val start = Astro.dayStart(now, bundle.utcOffsetSeconds)
+        val lat = bundle.place.latitude
+        val lon = bundle.place.longitude
+        val events = listOf(start, start + 86400).flatMap {
+            val t = Astro.moonTimes(it, lat, lon)
+            listOfNotNull(t.rise?.let { r -> "Moonrise" to r }, t.set?.let { s -> "Moonset" to s })
+        }
+        events.filter { it.second > now }.minByOrNull { it.second }
+    }
     NimbusCard(Modifier.fillMaxWidth(), padding = 16.dp) {
         SectionLabel("Moon")
         Spacer(Modifier.height(12.dp))
@@ -336,6 +355,10 @@ private fun MoonCard(now: Long) {
                     style = MaterialTheme.typography.bodySmall,
                     color = c.textSecondary,
                 )
+                next?.let {
+                    Spacer(Modifier.height(2.dp))
+                    Text("${it.first} ${time.clock(it.second)}", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                }
             }
         }
     }

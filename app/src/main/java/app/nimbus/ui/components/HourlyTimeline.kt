@@ -21,9 +21,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -34,7 +32,6 @@ import app.nimbus.domain.UnitFormatter
 import app.nimbus.domain.Condition
 import app.nimbus.domain.Summary
 import app.nimbus.domain.WeatherBundle
-import app.nimbus.ui.icons.rememberIconPainter
 import app.nimbus.ui.theme.Inter
 import app.nimbus.ui.theme.Nimbus
 import app.nimbus.ui.theme.LocalTempPalette
@@ -43,7 +40,7 @@ import app.nimbus.ui.theme.WeatherPalette
 private val COLUMN = 58.dp
 
 /**
- * 24-hour timeline: a condition band (Dark Sky's signature strip), icons, a smooth
+ * 24-hour timeline: a condition band (Dark Sky's signature strip), a smooth
  * temperature curve, chance of precipitation, wind and the hour, all in one horizontally
  * scrolling canvas.
  */
@@ -66,7 +63,6 @@ fun HourlyTimeline(bundle: WeatherBundle, modifier: Modifier = Modifier) {
     val time = f.time(bundle)
     val hours = bundle.hourly.take(24)
     if (hours.isEmpty()) return
-    val painter = rememberIconPainter()
     val palette = LocalTempPalette.current
     val measurer = rememberTextMeasurer()
     val bandLabel = TextStyle(fontFamily = Inter, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = c.textSecondary)
@@ -94,7 +90,7 @@ fun HourlyTimeline(bundle: WeatherBundle, modifier: Modifier = Modifier) {
     val tMax = temps.max()
 
     Box(modifier.horizontalScroll(rememberScrollState())) {
-        Canvas(Modifier.width(COLUMN * hours.size + 24.dp).height(206.dp)) {
+        Canvas(Modifier.width(COLUMN * hours.size + 24.dp).height(168.dp)) {
             val pad = 12.dp.toPx()
             val col = COLUMN.toPx()
             translate(left = pad) {
@@ -116,17 +112,9 @@ fun HourlyTimeline(bundle: WeatherBundle, modifier: Modifier = Modifier) {
                     }
                 }
 
-                // Icons.
-                val iconSize = 26.dp.toPx()
-                hours.forEachIndexed { i, h ->
-                    translate(left = i * col + (col - iconSize) / 2, top = 42.dp.toPx()) {
-                        drawIntoCanvas { painter.draw(it.nativeCanvas, iconSize, iconSize, h.condition, h.isDay) }
-                    }
-                }
-
                 // Temperature curve.
-                val curveTop = 104.dp.toPx()
-                val curveBottom = 130.dp.toPx()
+                val curveTop = 66.dp.toPx()
+                val curveBottom = 92.dp.toPx()
                 fun y(t: Int) = if (tMax == tMin) (curveTop + curveBottom) / 2 else
                     curveBottom - (t - tMin).toFloat() / (tMax - tMin) * (curveBottom - curveTop)
                 val pts = temps.mapIndexed { i, t -> Offset(i * col + col / 2, y(t)) }
@@ -160,9 +148,9 @@ fun HourlyTimeline(bundle: WeatherBundle, modifier: Modifier = Modifier) {
                 hours.forEachIndexed { i, h ->
                     val cx = i * col + col / 2
                     val pop = measurer.measure("${h.precipProbability}%", if (h.precipProbability >= 20) popStyle else popLowStyle)
-                    drawText(pop, topLeft = Offset(cx - pop.size.width / 2, 164.dp.toPx()))
+                    drawText(pop, topLeft = Offset(cx - pop.size.width / 2, 126.dp.toPx()))
                     val wind = measurer.measure("${UnitFormatter.arrow(h.windDirection)} ${f.units.wind(h.windSpeed)}", windStyle)
-                    drawText(wind, topLeft = Offset(cx - wind.size.width / 2, 184.dp.toPx()))
+                    drawText(wind, topLeft = Offset(cx - wind.size.width / 2, 146.dp.toPx()))
                     val midnight = time.hourOfDay(h.time) == 0
                     val label = when {
                         i == 0 -> "Now"
@@ -170,10 +158,10 @@ fun HourlyTimeline(bundle: WeatherBundle, modifier: Modifier = Modifier) {
                         else -> time.hour(h.time)
                     }
                     val t = measurer.measure(label, if (midnight || i == 0) dayStyle else hourStyle)
-                    drawText(t, topLeft = Offset(cx - t.size.width / 2, 146.dp.toPx()))
+                    drawText(t, topLeft = Offset(cx - t.size.width / 2, 108.dp.toPx()))
                     if (midnight && i > 0) {
                         drawLine(
-                            c.divider, Offset(i * col, 40.dp.toPx()), Offset(i * col, 202.dp.toPx()),
+                            c.divider, Offset(i * col, 40.dp.toPx()), Offset(i * col, 164.dp.toPx()),
                             1.dp.toPx(),
                         )
                     }
