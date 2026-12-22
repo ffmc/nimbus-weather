@@ -1,5 +1,7 @@
 package app.nimbus.ui.icons
 
+import app.nimbus.domain.IconSet
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -16,10 +18,16 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import app.nimbus.domain.Condition
 import app.nimbus.ui.theme.Nimbus
 
+val LocalIconSet = compositionLocalOf { IconSet.Soft }
+
 @Composable
 fun rememberIconPainter(): WeatherIconPainter {
     val dark = Nimbus.colors.isDark
-    return remember(dark) { WeatherIconPainter(if (dark) WeatherIconPainter.Dark else WeatherIconPainter.Light) }
+    val set = LocalIconSet.current
+    return remember(dark, set) {
+        val surface = if (dark) WeatherIconPainter.Surface.Dark else WeatherIconPainter.Surface.Light
+        WeatherIconPainter(WeatherIconPainter.style(set, surface))
+    }
 }
 
 /** A weather icon; animated by default (sun rays turn, rain falls, clouds drift). */

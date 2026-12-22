@@ -1,5 +1,6 @@
 package app.nimbus.ui.icons
 
+import app.nimbus.domain.IconSet
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -30,7 +31,11 @@ class WeatherIconPainter(private val style: Style) {
         val fog: Int,
         /** Thickness of rays, drops and fog lines; above 1 keeps them legible at small sizes. */
         val weight: Float = 1f,
+        /** Shapes are drawn as lines instead of filled. */
+        val outline: Boolean = false,
     )
+
+    enum class Surface { Dark, Light, Widget }
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -116,8 +121,8 @@ class WeatherIconPainter(private val style: Style) {
         if (isDay) sun(c, cx, cy, r, phase) else moon(c, cx, cy, r * 1.05f)
 
     private fun sun(c: Canvas, cx: Float, cy: Float, r: Float, phase: Float) {
-        fill.color = style.sun
-        c.drawCircle(cx, cy, r, fill)
+        val body = shapePaint(style.sun)
+        c.drawCircle(cx, cy, r, body)
         stroke.color = style.sun
         stroke.strokeWidth = r * 0.2f * style.weight
         c.save()
@@ -129,6 +134,16 @@ class WeatherIconPainter(private val style: Style) {
         c.restore()
     }
 
+    /** The paint for a solid shape in this style: filled, or its outline. */
+    private fun shapePaint(color: Int): Paint {
+        if (!style.outline) return fill.apply { this.color = color }
+        return stroke.apply {
+            this.color = color
+            strokeWidth = if (this@WeatherIconPainter.style.weight > 1f) 0.065f else 0.05f
+            strokeJoin = Paint.Join.ROUND
+        }
+    }
+
     private val moonPath = Path()
     private val cutPath = Path()
 
@@ -138,8 +153,7 @@ class WeatherIconPainter(private val style: Style) {
         cutPath.reset()
         cutPath.addCircle(cx + r * 0.55f, cy - r * 0.38f, r * 0.82f, Path.Direction.CW)
         moonPath.op(cutPath, Path.Op.DIFFERENCE)
-        fill.color = style.moon
-        c.drawPath(moonPath, fill)
+        c.drawPath(moonPath, shapePaint(style.moon))
     }
 
     private val cloudPath = Path()
@@ -169,8 +183,7 @@ class WeatherIconPainter(private val style: Style) {
             clear.strokeWidth = 0.05f
             c.drawPath(path, clear)
         }
-        fill.color = color
-        c.drawPath(path, fill)
+        c.drawPath(path, shapePaint(color))
     }
 
     private fun drops(
@@ -220,14 +233,14 @@ class WeatherIconPainter(private val style: Style) {
         boltPath.lineTo(0.55f, 0.72f)
         boltPath.lineTo(0.6f, 0.6f)
         boltPath.close()
-        fill.color = style.bolt
+        val paint = shapePaint(style.bolt)
         // A quick double flash once per cycle.
-        fill.alpha = if (phase == 0f) 255 else {
+        paint.alpha = if (phase == 0f) 255 else {
             val p = (phase * 2) % 1f
             if (p in 0.0f..0.05f || p in 0.1f..0.14f) 255 else 170
         }
-        c.drawPath(boltPath, fill)
-        fill.alpha = 255
+        c.drawPath(boltPath, paint)
+        paint.alpha = 255
     }
 
     private fun fog(c: Canvas, phase: Float) {
@@ -240,22 +253,41 @@ class WeatherIconPainter(private val style: Style) {
     }
 
     companion object {
-        val Dark = Style(
-            sun = 0xFFFFB84D.toInt(), moon = 0xFFE3E7EF.toInt(), cloud = 0xFFD3D9E2.toInt(),
-            cloudBack = 0xFF7F8896.toInt(), cloudStorm = 0xFF8D95A3.toInt(), rain = 0xFF5EA2F0.toInt(),
-            snow = 0xFFE6ECF7.toInt(), bolt = 0xFFFFD34D.toInt(), fog = 0xFF8F97A3.toInt(),
-        )
-        val Light = Style(
-            sun = 0xFFF5A623.toInt(), moon = 0xFF9AA6BE.toInt(), cloud = 0xFFC4CCD7.toInt(),
-            cloudBack = 0xFF96A0AE.toInt(), cloudStorm = 0xFF8B94A2.toInt(), rain = 0xFF3D86DA.toInt(),
-            snow = 0xFF9DB4E0.toInt(), bolt = 0xFFF5B800.toInt(), fog = 0xFFA4AAB4.toInt(),
-        )
-        /** High contrast for the widget's blue-grey sky gradients. */
-        val Widget = Style(
-            sun = 0xFFFFD24D.toInt(), moon = 0xFFFFF0C2.toInt(), cloud = 0xFFFFFFFF.toInt(),
-            cloudBack = 0xFFC5CFDD.toInt(), cloudStorm = 0xFFB7C0CF.toInt(), rain = 0xFFA8DCFF.toInt(),
-            snow = 0xFFFFFFFF.toInt(), bolt = 0xFFFFE14D.toInt(), fog = 0xFFE6ECF3.toInt(),
-            weight = 1.6f,
-        )
+        fun style(set: IconSet, surface: Surface): Style = when (set) {
+            IconSet.Soft -> soft(surface)
+            IconSet.Outline -> soft(surface).copy(outline = true)
+            IconSet.Vivid -> vivid(surface)
+            IconSet.Mono -> mono(surface)
+        }
+
+        private fun soft(surface: Surface) = when (surface) {
+            Surface.Dark -> style(0xFFFFB84D, 0xFFE3E7EF, 0xFFD3D9E2, 0xFF7F8896, 0xFF8D95A3, 0xFF5EA2F0, 0xFFE6ECF7, 0xFFFFD34D, 0xFF8F97A3)
+            Surface.Light -> style(0xFFF5A623, 0xFF9AA6BE, 0xFFC4CCD7, 0xFF96A0AE, 0xFF8B94A2, 0xFF3D86DA, 0xFF9DB4E0, 0xFFF5B800, 0xFFA4AAB4)
+            // High contrast for the widget's blue-grey sky gradients.
+            Surface.Widget -> style(0xFFFFD24D, 0xFFFFF0C2, 0xFFFFFFFF, 0xFFC5CFDD, 0xFFB7C0CF, 0xFFA8DCFF, 0xFFFFFFFF, 0xFFFFE14D, 0xFFE6ECF3).copy(weight = 1.6f)
+        }
+
+        private fun vivid(surface: Surface) = when (surface) {
+            Surface.Dark -> style(0xFFFFC400, 0xFFFFE27A, 0xFFE8F0FF, 0xFF6F93D6, 0xFF8A7BD8, 0xFF2FB8FF, 0xFF9FE8FF, 0xFFFFE000, 0xFF7FB0E0)
+            Surface.Light -> style(0xFFFF9800, 0xFF6C7BE0, 0xFF8FBBF5, 0xFF5B86D6, 0xFF6A5ACD, 0xFF0077E6, 0xFF22A7E0, 0xFFF2A900, 0xFF5F93C8)
+            Surface.Widget -> style(0xFFFFC400, 0xFFFFE27A, 0xFFFFFFFF, 0xFF9CC4FF, 0xFFB9A8FF, 0xFF4FD0FF, 0xFFD6F6FF, 0xFFFFE000, 0xFFBFE0FF).copy(weight = 1.6f)
+        }
+
+        /** One ink for everything, with a dimmer shade for the cloud behind. */
+        private fun mono(surface: Surface): Style {
+            val (ink, dim) = when (surface) {
+                Surface.Dark -> 0xFFE6EBF2 to 0xFF8B93A1
+                Surface.Light -> 0xFF4A5565 to 0xFF98A1AE
+                Surface.Widget -> 0xFFFFFFFF to 0xFFB9C4D4
+            }
+            val base = style(ink, ink, ink, dim, ink, ink, ink, ink, ink)
+            return if (surface == Surface.Widget) base.copy(weight = 1.6f) else base
+        }
+
+        private fun style(sun: Long, moon: Long, cloud: Long, cloudBack: Long, cloudStorm: Long, rain: Long, snow: Long, bolt: Long, fog: Long) =
+            Style(
+                sun.toInt(), moon.toInt(), cloud.toInt(), cloudBack.toInt(), cloudStorm.toInt(),
+                rain.toInt(), snow.toInt(), bolt.toInt(), fog.toInt(),
+            )
     }
 }

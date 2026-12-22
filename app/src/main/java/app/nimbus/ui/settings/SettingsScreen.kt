@@ -1,5 +1,10 @@
 package app.nimbus.ui.settings
 
+import app.nimbus.ui.icons.WeatherIcon
+import app.nimbus.ui.icons.LocalIconSet
+import app.nimbus.domain.IconSet
+import app.nimbus.domain.Condition
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -59,13 +64,13 @@ import app.nimbus.ui.components.NimbusCard
 import app.nimbus.ui.components.SectionLabel
 import app.nimbus.ui.theme.Nimbus
 
-private enum class Page(val title: String, val tint: Color) {
-    Appearance("Appearance", Color(0xFF9B6DD6)),
-    HomeScreen("Home screen", Color(0xFF3D86DA)),
-    Units("Units", Color(0xFFE8803A)),
-    Widgets("Widgets", Color(0xFF2FA88F)),
-    Notifications("Notifications", Color(0xFFD9A520)),
-    About("About", Color(0xFF7F8896)),
+private enum class Page(val title: String) {
+    Appearance("Appearance"),
+    HomeScreen("Home screen"),
+    Units("Units"),
+    Widgets("Widgets"),
+    Notifications("Notifications"),
+    About("About"),
 }
 
 @Composable
@@ -79,6 +84,7 @@ fun SettingsScreen(
     onCardHidden: (HomeCard, Boolean) -> Unit,
     onRefresh: (Int) -> Unit,
     onAlerts: (Boolean) -> Unit,
+    onIconSet: (IconSet) -> Unit = {},
 ) {
     val c = Nimbus.colors
     var page by rememberSaveable { mutableStateOf<Page?>(null) }
@@ -130,6 +136,28 @@ fun SettingsScreen(
                             }
                         }
                     }
+                        Group("Weather icons") {
+                            IconSet.entries.forEach { set ->
+                                val selected = set == settings.iconSet
+                                Row(
+                                    Modifier.fillMaxWidth().clickable { onIconSet(set) }.padding(vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    CompositionLocalProvider(LocalIconSet provides set) {
+                                        listOf(Condition.Clear, Condition.PartlyCloudy, Condition.Rain, Condition.Thunderstorm).forEach {
+                                            WeatherIcon(it, isDay = true, modifier = Modifier.size(30.dp), animated = false)
+                                        }
+                                    }
+                                    Text(
+                                        set.label,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = if (selected) c.text else c.textSecondary,
+                                        modifier = Modifier.weight(1f).padding(start = 14.dp),
+                                    )
+                                    if (selected) Icon(Icons.Filled.Check, contentDescription = "Selected", tint = c.precip)
+                                }
+                            }
+                        }
                     }
                     Page.HomeScreen -> {
                     Group("Home cards") {
@@ -219,20 +247,15 @@ private fun Menu(settings: Settings, onOpen: (Page) -> Unit) {
                 Modifier.fillMaxWidth().clickable { onOpen(page) }.padding(vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(page.tint.copy(alpha = 0.18f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    val icon = when (page) {
-                        Page.Appearance -> painterResource(R.drawable.ic_set_appearance)
-                        Page.HomeScreen -> rememberVectorPainter(Icons.Filled.Home)
-                        Page.Units -> painterResource(R.drawable.ic_temp)
-                        Page.Widgets -> painterResource(R.drawable.ic_set_widgets)
-                        Page.Notifications -> rememberVectorPainter(Icons.Filled.Notifications)
-                        Page.About -> rememberVectorPainter(Icons.Filled.Info)
-                    }
-                    Icon(icon, contentDescription = null, tint = page.tint, modifier = Modifier.size(20.dp))
+                val icon = when (page) {
+                    Page.Appearance -> painterResource(R.drawable.ic_set_appearance)
+                    Page.HomeScreen -> rememberVectorPainter(Icons.Filled.Home)
+                    Page.Units -> painterResource(R.drawable.ic_temp)
+                    Page.Widgets -> painterResource(R.drawable.ic_set_widgets)
+                    Page.Notifications -> rememberVectorPainter(Icons.Filled.Notifications)
+                    Page.About -> rememberVectorPainter(Icons.Filled.Info)
                 }
+                Icon(icon, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(22.dp))
                 Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                     Text(page.title, style = MaterialTheme.typography.bodyMedium, color = c.text)
                     Text(summary(page, settings), style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
@@ -245,7 +268,7 @@ private fun Menu(settings: Settings, onOpen: (Page) -> Unit) {
 
 /** The current choice on each page, shown under its menu row. */
 private fun summary(page: Page, s: Settings): String = when (page) {
-    Page.Appearance -> "${s.theme.name} theme, ${s.tempPalette.label} colours"
+    Page.Appearance -> "${s.theme.name} theme, ${s.iconSet.label} icons"
     Page.HomeScreen -> "${s.cardOrder.count { it !in s.hiddenCards }} of ${s.cardOrder.size} cards shown"
     Page.Units -> if (s.units == UnitSystem.Metric) "°C, km/h, mm" else "°F, mph, in"
     Page.Widgets -> "Refresh every " + when (s.refreshMinutes) { 30 -> "30 min"; 60 -> "1 hour"; else -> "2 hours" }

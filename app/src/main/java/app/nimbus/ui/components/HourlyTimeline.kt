@@ -1,5 +1,8 @@
 package app.nimbus.ui.components
 
+import app.nimbus.R
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalDensity
 import app.nimbus.ui.icons.rememberIconPainter
 import app.nimbus.domain.lineYs
@@ -45,6 +48,7 @@ import app.nimbus.ui.theme.LocalTempPalette
 import app.nimbus.ui.theme.WeatherPalette
 
 private val COLUMN = 58.dp
+private val GUIDE_START = 12.dp
 
 private data class Run(val start: Int, val end: Int, val condition: Condition)
 
@@ -104,21 +108,35 @@ fun HourlyTimeline(bundle: WeatherBundle, modifier: Modifier = Modifier) {
     val curveExtra = (20 * larger).dp
     val laneExtra = (30 * larger).dp
     val column = COLUMN * (1f + larger)
-    val height = 218.dp + laneExtra + (20 * larger).dp
-    val laneBase = 150.dp + laneExtra
+    // Without rain in the whole day there is no chart, and the rows move up.
+    val wet = hours.any { it.precipitation > 0 }
+    val laneBase = if (wet) 150.dp + laneExtra else 100.dp + curveExtra
+    val popY = laneBase + 6.dp
+    val windY = laneBase + 24.dp + (8 * larger).dp
+    val timeY = laneBase + 46.dp + (16 * larger).dp
+    val height = laneBase + 68.dp + (20 * larger).dp
+    val popIcon = painterResource(R.drawable.ic_rain)
+    val windIcon = painterResource(R.drawable.ic_wind)
     val laneArea = 42.dp
     val guideStyle = TextStyle(fontFamily = Inter, fontSize = 10.sp, color = c.textTertiary)
     val guides = listOf(Intensity.MODERATE to "Moderate", Intensity.HEAVY to "Heavy")
 
-    val guideWidth = with(density) { guides.maxOf { measurer.measure(it.second, guideStyle).size.width }.toDp() } + 4.dp
+    val labelWidth = if (wet) with(density) { guides.maxOf { measurer.measure(it.second, guideStyle).size.width }.toDp() } else 14.dp
+    val guideWidth = labelWidth + GUIDE_START + 4.dp
 
     Row(modifier) {
         // Outside the scrolling canvas, so the scale stays readable at any hour.
         Canvas(Modifier.width(guideWidth).height(height)) {
-            guides.forEach { (mm, name) ->
+            if (wet) guides.forEach { (mm, name) ->
                 val t = measurer.measure(name, guideStyle)
                 val y = laneBase.toPx() - RainScale.fraction(mm, RainScale.HOUR_MAX) * laneArea.toPx()
                 drawText(t, topLeft = Offset(size.width - t.size.width, y - t.size.height / 2))
+            }
+            val icon = 14.dp.toPx()
+            listOf(Triple(popIcon, popY, c.precip), Triple(windIcon, windY, c.textSecondary)).forEach { (painter, y, tint) ->
+                translate(size.width - icon, y.toPx() + 1.dp.toPx()) {
+                    with(painter) { draw(Size(icon, icon), colorFilter = ColorFilter.tint(tint)) }
+                }
             }
         }
         Box(Modifier.horizontalScroll(rememberScrollState())) {
@@ -170,31 +188,33 @@ fun HourlyTimeline(bundle: WeatherBundle, modifier: Modifier = Modifier) {
                         drawText(t, topLeft = Offset(p.x - t.size.width / 2 + 2.dp.toPx(), p.y - t.size.height - 6.dp.toPx()))
                     }
 
-                    // Rain amount bars on a fixed scale, each wet hour labelled.
-                    val base = laneBase.toPx()
-                    drawLine(c.divider, Offset(0f, base), Offset(totalW, base), 1.dp.toPx())
-                    val dash = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 5.dp.toPx()))
-                    guides.forEach { (mm, _) ->
-                        val y = base - RainScale.fraction(mm, RainScale.HOUR_MAX) * laneArea.toPx()
-                        drawLine(c.divider, Offset(0f, y), Offset(totalW, y), 1.dp.toPx(), pathEffect = dash)
-                    }
-                    hours.forEachIndexed { i, h ->
-                        if (h.precipitation <= 0) return@forEachIndexed
-                        val bh = RainScale.barHeight(h.precipitation, RainScale.HOUR_MAX, laneArea.toPx(), 1.dp.toPx())
-                        val bw = 22.dp.toPx()
-                        val cx = i * col + col / 2
-                        drawRoundRect(c.precip, Offset(cx - bw / 2, base - bh), Size(bw, bh), CornerRadius(minOf(4.dp.toPx(), bh / 2)))
-                        val t = measurer.measure(f.units.precip(h.precipitation).substringBefore(' '), amountStyle)
-                        drawText(t, topLeft = Offset(cx - t.size.width / 2, base - bh - t.size.height - 1.dp.toPx()))
+                    if (wet) {
+                        // Rain amount bars on a fixed scale, each wet hour labelled.
+                        val base = laneBase.toPx()
+                        drawLine(c.divider, Offset(0f, base), Offset(totalW, base), 1.dp.toPx())
+                        val dash = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 5.dp.toPx()))
+                        guides.forEach { (mm, _) ->
+                            val y = base - RainScale.fraction(mm, RainScale.HOUR_MAX) * laneArea.toPx()
+                            drawLine(c.divider, Offset(0f, y), Offset(totalW, y), 1.dp.toPx(), pathEffect = dash)
+                        }
+                        hours.forEachIndexed { i, h ->
+                            if (h.precipitation <= 0) return@forEachIndexed
+                            val bh = RainScale.barHeight(h.precipitation, RainScale.HOUR_MAX, laneArea.toPx(), 1.dp.toPx())
+                            val bw = 22.dp.toPx()
+                            val cx = i * col + col / 2
+                            drawRoundRect(c.precip, Offset(cx - bw / 2, base - bh), Size(bw, bh), CornerRadius(minOf(4.dp.toPx(), bh / 2)))
+                            val t = measurer.measure(f.units.precip(h.precipitation).substringBefore(' '), amountStyle)
+                            drawText(t, topLeft = Offset(cx - t.size.width / 2, base - bh - t.size.height - 1.dp.toPx()))
+                        }
                     }
 
                     // Hour labels (day name at midnight), chance of precipitation and wind.
                     hours.forEachIndexed { i, h ->
                         val cx = i * col + col / 2
                         val pop = measurer.measure("${h.precipProbability}%", if (h.precipProbability >= 20) popStyle else popLowStyle)
-                        drawText(pop, topLeft = Offset(cx - pop.size.width / 2, (176.dp + laneExtra).toPx() + (8 * larger).dp.toPx()))
+                        drawText(pop, topLeft = Offset(cx - pop.size.width / 2, popY.toPx()))
                         val wind = measurer.measure("${UnitFormatter.arrow(h.windDirection)} ${f.units.wind(h.windSpeed)}", windStyle)
-                        drawText(wind, topLeft = Offset(cx - wind.size.width / 2, (196.dp + laneExtra).toPx() + (16 * larger).dp.toPx()))
+                        drawText(wind, topLeft = Offset(cx - wind.size.width / 2, windY.toPx()))
                         val midnight = time.hourOfDay(h.time) == 0
                         val label = when {
                             i == 0 -> "Now"
@@ -202,7 +222,7 @@ fun HourlyTimeline(bundle: WeatherBundle, modifier: Modifier = Modifier) {
                             else -> time.hour(h.time)
                         }
                         val t = measurer.measure(label, if (midnight || i == 0) dayStyle else hourStyle)
-                        drawText(t, topLeft = Offset(cx - t.size.width / 2, (158.dp + laneExtra).toPx()))
+                        drawText(t, topLeft = Offset(cx - t.size.width / 2, timeY.toPx()))
                         if (midnight && i > 0) {
                             drawLine(
                                 c.divider, Offset(i * col, 40.dp.toPx()), Offset(i * col, height.toPx() - 4.dp.toPx()),

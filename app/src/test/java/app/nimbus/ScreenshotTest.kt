@@ -265,13 +265,13 @@ class ScreenshotTest {
     }
 
     @OptIn(ExperimentalGlanceRemoteViewsApi::class)
-    private fun widget(name: String, inner: NimbusWidget, w: Int, h: Int, dark: Boolean, palette: app.nimbus.domain.TempPalette = app.nimbus.domain.TempPalette.Current, daily: Boolean = false, fontScale: Float = 1f, bundle: WeatherBundle = SampleData.rainy(), system: UnitSystem = UnitSystem.Metric) {
+    private fun widget(name: String, inner: NimbusWidget, w: Int, h: Int, dark: Boolean, palette: app.nimbus.domain.TempPalette = app.nimbus.domain.TempPalette.Current, daily: Boolean = false, fontScale: Float = 1f, bundle: WeatherBundle = SampleData.rainy(), system: UnitSystem = UnitSystem.Metric, iconSet: app.nimbus.domain.IconSet = app.nimbus.domain.IconSet.Soft) {
         RuntimeEnvironment.setFontScale(fontScale)
         if (dark) RuntimeEnvironment.setQualifiers("+night")
         val context = ApplicationProvider.getApplicationContext<Context>()
         val model = WidgetModel(
             bundle, SampleData.NOW + 60, UnitFormatter(system),
-            TimeFormat(bundle.utcOffsetSeconds, true, Locale.UK), palette,
+            TimeFormat(bundle.utcOffsetSeconds, true, Locale.UK), palette, iconSet,
         )
         val views = runBlocking { Fixed(inner, model, daily).compose(context, size = DpSize(w.dp, h.dp)) }
         val density = context.resources.displayMetrics.density
@@ -305,6 +305,22 @@ class ScreenshotTest {
 
     @Test fun widgetHeavyRainDark() = widget("widget_heavy_rain_dark", NimbusWidget(), 360, 170, true, bundle = heavyRain())
     @Test fun widgetNarrowMediumDark() = widget("widget_narrow_medium_dark", NimbusWidget(), 260, 170, true)
+    @Test fun widgetOutlineDark() = widget("widget_outline_dark", NimbusWidget(), 360, 170, true, iconSet = app.nimbus.domain.IconSet.Outline)
+    @Test fun widgetVividDark() = widget("widget_vivid_dark", NimbusWidget(), 360, 170, true, iconSet = app.nimbus.domain.IconSet.Vivid, daily = true)
+    @Test fun widgetMonoDark() = widget("widget_mono_dark", NimbusWidget(), 360, 170, true, iconSet = app.nimbus.domain.IconSet.Mono, daily = true)
+    private fun dry(): WeatherBundle {
+        val b = SampleData.rainy()
+        return b.copy(hourly = b.hourly.map { it.copy(precipitation = 0.0) })
+    }
+
+    @Test fun widgetDryDark() = widget("widget_dry_dark", NimbusWidget(), 360, 170, true, bundle = dry())
+
+    @Config(qualifiers = "w400dp-h2900dp-xxhdpi")
+    @Test fun homeDryDark() {
+        compose.setContent { Home(dry(), dark = true) }
+        shoot("home_dry_dark")
+    }
+
     @Test fun widgetImperialDark() = widget("widget_imperial_dark", NimbusWidget(), 360, 170, true, system = UnitSystem.Imperial)
     @Test fun widgetCompactDailyDark() = widget("widget_compact_daily_dark", NimbusWidget(), 330, 110, true, daily = true)
     @Test fun widgetMediumSunsetDark() = widget("widget_medium_sunset_dark", NimbusWidget(), 360, 170, true, app.nimbus.domain.TempPalette.Sunset)

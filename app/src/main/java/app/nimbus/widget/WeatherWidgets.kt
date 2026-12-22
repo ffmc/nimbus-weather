@@ -1,5 +1,6 @@
 package app.nimbus.widget
 
+import app.nimbus.domain.IconSet
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -90,8 +91,9 @@ class WidgetModel(
     val units: UnitFormatter,
     val time: TimeFormat,
     val palette: TempPalette = TempPalette.Current,
+    val iconSet: IconSet = IconSet.Soft,
 ) {
-    fun with(units: UnitFormatter, palette: TempPalette) = WidgetModel(bundle, now, units, time, palette)
+    fun with(units: UnitFormatter, palette: TempPalette, iconSet: IconSet) = WidgetModel(bundle, now, units, time, palette, iconSet)
 
     val hours: List<HourPoint> = bundle.hourly.filter { it.time + 3600 > now }
     val days: List<DayPoint> = bundle.daily.filter { it.date + 86400 > now }
@@ -121,6 +123,7 @@ object WidgetData {
             units = UnitFormatter(g.settings.current().units),
             time = TimeFormat(bundle.utcOffsetSeconds, DateFormat.is24HourFormat(context)),
             palette = g.settings.current().tempPalette,
+            iconSet = g.settings.current().iconSet,
         )
     }
 }
@@ -142,10 +145,10 @@ private object W {
         )
 }
 
-private val iconPainter = ThreadLocal.withInitial { WeatherIconPainter(WeatherIconPainter.Widget) }
+private fun painter(set: IconSet) = WeatherIconPainter(WeatherIconPainter.style(set, WeatherIconPainter.Surface.Widget))
 
-private fun icon(condition: Condition, isDay: Boolean, px: Int): ImageProvider =
-    ImageProvider(iconPainter.get()!!.bitmap(px, condition, isDay))
+private fun icon(condition: Condition, isDay: Boolean, px: Int, set: IconSet = IconSet.Soft): ImageProvider =
+    ImageProvider(painter(set).bitmap(px, condition, isDay))
 
 /** Temperature range bar as a bitmap: Glance cannot draw gradients itself. */
 private fun rangeBar(min: Double, max: Double, lo: Double, hi: Double, palette: TempPalette): ImageProvider {
@@ -242,7 +245,7 @@ private fun guideLabels(full: Double, widthDp: Int, heightDp: Int): ImageProvide
  */
 private fun lineChart(
     icons: List<Pair<Condition, Boolean>>, lines: List<List<Double>>, temps: List<List<Double>>,
-    labels: List<List<String>>, widthDp: Int, heightDp: Int, palette: TempPalette, minRange: Double,
+    labels: List<List<String>>, widthDp: Int, heightDp: Int, palette: TempPalette, minRange: Double, iconSet: IconSet,
 ): ImageProvider {
     val k = 3f
     val w = (widthDp * k).toInt().coerceAtLeast(2)
@@ -256,10 +259,11 @@ private fun lineChart(
     val short = heightDp < 64
     val numbersOnly = lines.size > 1 && heightDp < 72
     val iconSize = (if (numbersOnly) 14 else if (short) 16 else if (lines.size > 1) 20 else 22) * k
+    val painter = painter(iconSet)
     icons.forEachIndexed { i, (condition, isDay) ->
         c.save()
         c.translate(xs[i] - iconSize / 2, 1 * k)
-        iconPainter.get()!!.draw(c, iconSize, iconSize, condition, isDay)
+        painter.draw(c, iconSize, iconSize, condition, isDay)
         c.restore()
     }
     if (numbersOnly) {
@@ -269,12 +273,13 @@ private fun lineChart(
         t.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         labels.forEachIndexed { li, row ->
             t.color = if (li == 0) 0xFFFFFFFF.toInt() else 0xFFDCE6F2.toInt()
-            for (i in 0 until n) c.drawText(row[i], xs[i], iconSize + (14 + 14 * li) * k, t)
+            val gap = if (heightDp >= 52) 19 else 14
+            for (i in 0 until n) c.drawText(row[i], xs[i], iconSize + (gap + 14 * li) * k, t)
         }
         return ImageProvider(bmp)
     }
 
-    val top = 1 * k + iconSize + (if (lines.size > 1) 19 else 17) * k
+    val top = 1 * k + iconSize + (if (lines.size > 1) 26 else 17) * k
     val bottom = h - (if (lines.size > 1) 19 else 5) * k
     val positions = lineYs(lines, top, maxOf(bottom, top), minRange)
     lines.forEachIndexed { li, values ->
@@ -330,7 +335,7 @@ class NimbusWidget : GlanceAppWidget() {
         provideContent {
             val current by settings.settings.collectAsState(initial = null)
             val s = current
-            Frame(if (model != null && s != null) model.with(UnitFormatter(s.units), s.tempPalette) else model, currentState<Preferences>()[DAILY_KEY] ?: false)
+            Frame(if (model != null && s != null) model.with(UnitFormatter(s.units), s.tempPalette, s.iconSet) else model, currentState<Preferences>()[DAILY_KEY] ?: false)
         }
     }
 
@@ -386,7 +391,7 @@ private const val LEFT_WIDTH = 124
 private const val GAP = 8
 private const val MIN_CHART = 74
 private const val LANE = 32
-private const val DAY_LANE = 26
+private const val DAY_GUTTER = 18
 private const val GUTTER = 26
 private const val TIGHT_LANE = 30
 private const val TIGHT_CHART = 64
@@ -445,7 +450,7 @@ private fun CurrentColumn(
         }
         if (showCond) {
             Row(GlanceModifier.fillMaxWidth().height(26.sc(fs).dp), verticalAlignment = Alignment.CenterVertically) {
-                Image(icon(m.condition, m.isDay, 72), contentDescription = null, modifier = GlanceModifier.size(22.dp))
+                Image(icon(m.condition, m.isDay, 72, m.iconSet), contentDescription = null, modifier = GlanceModifier.size(22.dp))
                 Spacer(GlanceModifier.width(if (compact) 3.dp else 6.dp))
                 Text(m.condition.label, style = W.style(if (compact) 12 else 13), maxLines = 1)
             }
@@ -497,13 +502,13 @@ private class ChartRow(val cells: List<String>, val colors: List<androidx.glance
 private fun Chart(
     labels: List<String>, icons: List<Pair<Condition, Boolean>>, lines: List<List<Double>>, temps: List<List<Double>>,
     lineLabels: List<List<String>>, rows: List<ChartRow>,
-    modifier: GlanceModifier, height: Int, widthDp: Int, palette: TempPalette, minRange: Double,
-    lane: List<Double>? = null, laneLabels: List<String> = emptyList(), laneFull: Double = RainScale.HOUR_MAX, gutter: Int = 0, guides: Boolean = false, laneDp: Int = LANE, tightLane: Int? = null,
+    modifier: GlanceModifier, height: Int, widthDp: Int, palette: TempPalette, minRange: Double, iconSet: IconSet,
+    lane: List<Double>? = null, laneLabels: List<String> = emptyList(), laneFull: Double = RainScale.HOUR_MAX, gutter: Int = 0, guides: Boolean = false, tightLane: Int? = null,
 ) {
     val fs = LocalFs.current
     val hourRow = hourRowFor(fs)
     val valueRow = valueRowFor(fs)
-    val laneH = if (lane != null) tightLane ?: laneDp.sc(fs) else 0
+    val laneH = if (lane != null) tightLane ?: LANE.sc(fs) else 0
     val chart = (height - hourRow - laneH - valueRow * rows.size).coerceAtLeast(30)
     Row(modifier) {
         if (gutter > 0) {
@@ -523,7 +528,7 @@ private fun Chart(
                 }
             }
             Image(
-                lineChart(icons, lines, temps, lineLabels, widthDp - gutter, chart, palette, minRange),
+                lineChart(icons, lines, temps, lineLabels, widthDp - gutter, chart, palette, minRange, iconSet),
                 contentDescription = icons.joinToString { it.first.label },
                 contentScale = ContentScale.FillBounds,
                 modifier = GlanceModifier.fillMaxWidth().height(chart.dp),
@@ -550,7 +555,7 @@ private fun Chart(
 }
 
 /** The label column, only where two columns still fit beside it. */
-private fun gutterFor(chartWidth: Int) = if (chartWidth - GUTTER >= 84) GUTTER else 0
+private fun gutterFor(chartWidth: Int, gutter: Int = GUTTER) = if (chartWidth - gutter >= 84) gutter else 0
 
 private fun amount(m: WidgetModel, mm: Double) = if (mm > 0) m.units.precip(mm).substringBefore(' ') else "0"
 
@@ -569,30 +574,31 @@ private fun HourChart(m: WidgetModel, modifier: GlanceModifier, count: Int, heig
     Chart(
         hours.map { m.time.hour(it.time) }, hours.map { it.condition to it.isDay },
         listOf(hours.map { m.units.tempValue(it.temperature).toDouble() }), listOf(hours.map { it.temperature }),
-        listOf(hours.map { m.units.temp(it.temperature) }), rows, modifier, height, widthDp, m.palette, minRange(m),
-        lane = if (block) hours.map { it.precipitation } else null,
+        listOf(hours.map { m.units.temp(it.temperature) }), rows, modifier, height, widthDp, m.palette, minRange(m), m.iconSet,
+        // A dry spell gets no empty chart; the line takes the space.
+        lane = if (block && hours.any { it.precipitation > 0 }) hours.map { it.precipitation } else null,
         laneLabels = hours.map { amount(m, it.precipitation) },
         gutter = if (block) gutterFor(widthDp) else 0, guides = block, tightLane = tightLane,
     )
 }
 
-/** The coming days: icons with high and low lines and their temperatures, then rain amount bars and chance. */
+/** The coming days: icons with high and low lines and their temperatures, then rain amount and chance. */
 @Composable
-private fun DayChart(m: WidgetModel, modifier: GlanceModifier, count: Int, height: Int, block: Boolean, showPop: Boolean, widthDp: Int, tightLane: Int?) {
+private fun DayChart(m: WidgetModel, modifier: GlanceModifier, count: Int, height: Int, block: Boolean, showPop: Boolean, widthDp: Int) {
     val days = m.days.take(count)
     if (days.isEmpty()) return
+    val gutter = if (block) gutterFor(widthDp, DAY_GUTTER) else 0
     val rows = buildList {
-        if (block || showPop) add(ChartRow(days.map { "${it.precipProbability}%" }, days.map { if (it.precipProbability >= 20) W.precip else W.tertiary }))
+        if (block) add(ChartRow(days.map { amount(m, it.precipSum) }, days.map { W.precip }, icon = R.drawable.ic_precip))
+        if (block || showPop) add(ChartRow(days.map { "${it.precipProbability}%" }, days.map { W.precip }, icon = R.drawable.ic_rain))
     }
     val labels = days.mapIndexed { i, d -> if (i == 0) "Today" else m.time.weekday(d.date + 12 * 3600) }
     Chart(
         labels, days.map { it.condition to true },
         listOf(days.map { m.units.tempValue(it.tempMax).toDouble() }, days.map { m.units.tempValue(it.tempMin).toDouble() }),
         listOf(days.map { it.tempMax }, days.map { it.tempMin }),
-        listOf(days.map { m.units.temp(it.tempMax) }, days.map { m.units.temp(it.tempMin) }), rows, modifier, height, widthDp, m.palette, minRange(m),
-        lane = if (block) days.map { it.precipSum } else null,
-        laneLabels = days.map { amount(m, it.precipSum) },
-        laneFull = RainScale.DAY_MAX, laneDp = DAY_LANE, tightLane = tightLane,
+        listOf(days.map { m.units.temp(it.tempMax) }, days.map { m.units.temp(it.tempMin) }), rows, modifier, height, widthDp, m.palette, minRange(m), m.iconSet,
+        gutter = gutter,
     )
 }
 
@@ -650,7 +656,7 @@ private fun DayRows(m: WidgetModel, count: Int, wide: Boolean, width: Int) {
                     maxLines = 1,
                 )
                 if (showIcon) Box(GlanceModifier.size(if (wide) 30.dp else 26.dp, 24.dp), contentAlignment = Alignment.CenterStart) {
-                    Image(icon(d.condition, true, 72), contentDescription = d.condition.label, modifier = GlanceModifier.size(24.dp))
+                    Image(icon(d.condition, true, 72, m.iconSet), contentDescription = d.condition.label, modifier = GlanceModifier.size(24.dp))
                 }
                 if (wide) {
                     if (showPop) Text(
@@ -720,7 +726,7 @@ private fun Content(m: WidgetModel, daily: Boolean) {
     val showWind = block && spare >= lane + 2 * valueRow
     val showPop = !block && chartHeight - hourRow - valueRow >= 64
     val showDays = daily && !withDays
-    val count = ((chartWidth - (if (block && !showDays) gutterFor(chartWidth) else 0)) / 42).coerceIn(2, 6)
+    val count = ((chartWidth - (if (block) gutterFor(chartWidth, if (showDays) DAY_GUTTER else GUTTER) else 0)) / 42).coerceIn(2, 6)
     val top = if (withDays) GlanceModifier.fillMaxWidth().height(fullTop.dp) else GlanceModifier.fillMaxSize()
     Column(GlanceModifier.fillMaxSize()) {
         Row(top) {
@@ -732,7 +738,7 @@ private fun Content(m: WidgetModel, daily: Boolean) {
                 daily = if (withDays) null else daily,
             )
             Spacer(GlanceModifier.width(GAP.dp))
-            if (showDays) DayChart(m, GlanceModifier.defaultWeight().fillMaxHeight(), count, chartHeight, block, showPop, chartWidth, if (tight) lane else null)
+            if (showDays) DayChart(m, GlanceModifier.defaultWeight().fillMaxHeight(), count, chartHeight, block, showPop, chartWidth)
             else HourChart(m, GlanceModifier.defaultWeight().fillMaxHeight(), count, chartHeight, showWind, block, showPop, chartWidth, if (tight) lane else null)
         }
         if (withDays) {

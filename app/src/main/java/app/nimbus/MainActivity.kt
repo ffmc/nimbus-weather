@@ -1,5 +1,6 @@
 package app.nimbus
 
+import app.nimbus.ui.icons.LocalIconSet
 import android.Manifest
 import android.graphics.Color
 import android.os.Build
@@ -78,7 +79,7 @@ class MainActivity : ComponentActivity() {
             }
 
             NimbusTheme(dark) {
-                CompositionLocalProvider(LocalFormats provides formats, LocalTempPalette provides settings.tempPalette) {
+                CompositionLocalProvider(LocalFormats provides formats, LocalTempPalette provides settings.tempPalette, LocalIconSet provides settings.iconSet) {
                     var screen by rememberSaveable { mutableStateOf(Screen.Home) }
                     val saved by home.saved.collectAsStateWithLifecycle()
                     val pager = rememberPagerState { 1 + saved.size }
@@ -165,6 +166,12 @@ class MainActivity : ComponentActivity() {
                                 onTempPalette = { palette ->
                                     scope.launch {
                                         graph.settings.setTempPalette(palette)
+                                        WidgetUpdater.updateAll(context)
+                                    }
+                                },
+                                onIconSet = { set ->
+                                    scope.launch {
+                                        graph.settings.setIconSet(set)
                                         WidgetUpdater.updateAll(context)
                                     }
                                 },
