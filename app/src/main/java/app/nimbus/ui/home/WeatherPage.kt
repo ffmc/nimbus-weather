@@ -1,22 +1,9 @@
 package app.nimbus.ui.home
 
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowRight
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.zIndex
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -32,29 +19,42 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import app.nimbus.R
 import app.nimbus.domain.HomeCard
 import app.nimbus.domain.Notable
@@ -65,15 +65,18 @@ import app.nimbus.ui.components.AlertsSheet
 import app.nimbus.ui.components.DailyCard
 import app.nimbus.ui.components.DetailSheet
 import app.nimbus.ui.components.DetailTile
-import app.nimbus.ui.components.hasSheet
-import app.nimbus.ui.components.hasTile
+import app.nimbus.ui.components.HiddenChip
 import app.nimbus.ui.components.HourlyCard
 import app.nimbus.ui.components.LocalFormats
 import app.nimbus.ui.components.NextHourCard
+import app.nimbus.ui.components.hasSheet
+import app.nimbus.ui.components.hasTile
 import app.nimbus.ui.icons.WeatherIcon
 import app.nimbus.ui.theme.LocalTempPalette
 import app.nimbus.ui.theme.Nimbus
 import app.nimbus.ui.theme.WeatherPalette
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** The scrolling forecast for one place. Stateless apart from scroll and sheet state. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -92,6 +95,7 @@ fun WeatherPage(
     hiddenCards: Set<HomeCard> = emptySet(),
     dismissedAlerts: Set<String> = emptySet(),
     onDismissAlerts: (List<String>) -> Unit = {},
+    onRestoreAlerts: (List<String>) -> Unit = {},
 ) {
     val f = LocalFormats.current
     val time = remember(bundle.utcOffsetSeconds, f.is24h) { f.time(bundle) }
@@ -185,11 +189,33 @@ fun WeatherPage(
                         modifier = Modifier.padding(horizontal = 4.dp),
                     )
                 }
+            } else if (bundle.alerts.isNotEmpty()) {
+                item(key = "alerts-hidden", span = { GridItemSpan(maxLineSpan) }) {
+                    Box(Modifier.padding(horizontal = 4.dp)) {
+                        HiddenChip(
+                            rememberVectorPainter(Icons.Filled.Warning),
+                            if (bundle.alerts.size == 1) "Warning" else "${bundle.alerts.size} warnings",
+                            WeatherPalette.severity(bundle.alerts.first().severity),
+                            onClick = { onRestoreAlerts(bundle.alerts.map { it.id }) },
+                        )
+                    }
+                }
             }
             val nextHourKey = "nexthour:${bundle.place.id}:${now / 10800}"
             order.forEach { card ->
                 if (card in hiddenCards) return@forEach
-                if (card == HomeCard.NextHour && (!Summary.hasNextHourPrecip(bundle, now) || nextHourKey in dismissedAlerts)) return@forEach
+                if (card == HomeCard.NextHour && !Summary.hasNextHourPrecip(bundle, now)) return@forEach
+                if (card == HomeCard.NextHour && nextHourKey in dismissedAlerts) {
+                    item(key = "nexthour-hidden", span = { GridItemSpan(maxLineSpan) }) {
+                        Box(Modifier.padding(horizontal = 4.dp)) {
+                            HiddenChip(
+                                painterResource(R.drawable.ic_rain), Summary.nextHourShort(bundle, now), c.precip,
+                                onClick = { onRestoreAlerts(listOf(nextHourKey)) },
+                            )
+                        }
+                    }
+                    return@forEach
+                }
                 if (!hasTile(card, bundle)) return@forEach
                 item(key = cardKey(card), span = { GridItemSpan(if (card.full) maxLineSpan else 1) }) {
                     val active = dragging == card

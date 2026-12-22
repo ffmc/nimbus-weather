@@ -1,5 +1,6 @@
 package app.nimbus.ui.settings
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -10,18 +11,24 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -29,12 +36,20 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import app.nimbus.R
 import app.nimbus.data.Settings
 import app.nimbus.data.ThemeMode
 import app.nimbus.domain.HomeCard
@@ -43,6 +58,15 @@ import app.nimbus.domain.UnitSystem
 import app.nimbus.ui.components.NimbusCard
 import app.nimbus.ui.components.SectionLabel
 import app.nimbus.ui.theme.Nimbus
+
+private enum class Page(val title: String, val tint: Color) {
+    Appearance("Appearance", Color(0xFF9B6DD6)),
+    HomeScreen("Home screen", Color(0xFF3D86DA)),
+    Units("Units", Color(0xFFE8803A)),
+    Widgets("Widgets", Color(0xFF2FA88F)),
+    Notifications("Notifications", Color(0xFFD9A520)),
+    About("About", Color(0xFF7F8896)),
+}
 
 @Composable
 fun SettingsScreen(
@@ -57,111 +81,176 @@ fun SettingsScreen(
     onAlerts: (Boolean) -> Unit,
 ) {
     val c = Nimbus.colors
+    var page by rememberSaveable { mutableStateOf<Page?>(null) }
+    BackHandler(enabled = page != null) { page = null }
     Column(Modifier.fillMaxSize().background(c.background).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = c.text) }
-            Text("Settings", style = MaterialTheme.typography.titleLarge, color = c.text)
+            IconButton(onClick = { if (page == null) onBack() else page = null }) {
+                Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = c.text)
+            }
+            Text(page?.title ?: "Settings", style = MaterialTheme.typography.titleLarge, color = c.text)
         }
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
-        ) {
-            Group("Units") {
-                Segmented(
-                    listOf("Metric · °C, km/h" to UnitSystem.Metric, "Imperial · °F, mph" to UnitSystem.Imperial),
-                    settings.units, onUnits,
-                )
-            }
-            Group("Appearance") {
-                Segmented(
-                    listOf("System" to ThemeMode.System, "Light" to ThemeMode.Light, "Dark" to ThemeMode.Dark),
-                    settings.theme, onTheme,
-                )
-                Spacer(Modifier.height(8.dp))
-                Text("System follows your phone's dark mode setting.", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
-            }
-            Group("Temperature colours") {
-                TempPalette.entries.forEach { palette ->
-                    val selected = palette == settings.tempPalette
-                    Row(
-                        Modifier.fillMaxWidth().clickable { onTempPalette(palette) }.padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            Modifier
-                                .width(96.dp)
-                                .height(16.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(Brush.horizontalGradient(palette.stops.map { Color(it.second) })),
+        key(page) {
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).navigationBarsPadding(),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+            ) {
+                when (page) {
+                    null -> Menu(settings) { page = it }
+                    Page.Appearance -> {
+                    Group("Theme") {
+                        Segmented(
+                            listOf("System" to ThemeMode.System, "Light" to ThemeMode.Light, "Dark" to ThemeMode.Dark),
+                            settings.theme, onTheme,
                         )
-                        Text(
-                            palette.label,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = if (selected) c.text else c.textSecondary,
-                            modifier = Modifier.weight(1f).padding(start = 14.dp),
-                        )
-                        if (selected) Icon(Icons.Filled.Check, contentDescription = "Selected", tint = c.precip)
+                        Spacer(Modifier.height(8.dp))
+                        Text("System follows your phone's dark mode setting.", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
                     }
-                }
-            }
-            Group("Home cards") {
-                settings.cardOrder.forEachIndexed { i, card ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(card.label, style = MaterialTheme.typography.bodyMedium, color = c.text, modifier = Modifier.weight(1f))
-                        Switch(
-                            checked = card !in settings.hiddenCards,
-                            onCheckedChange = { onCardHidden(card, !it) },
-                            colors = SwitchDefaults.colors(checkedTrackColor = c.precip),
-                        )
-                        IconButton(
-                            onClick = { onCardOrder(settings.cardOrder.moved(i, i - 1)) },
-                            enabled = i > 0,
-                        ) { Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Move ${card.label} up", tint = if (i > 0) c.text else c.textTertiary) }
-                        IconButton(
-                            onClick = { onCardOrder(settings.cardOrder.moved(i, i + 1)) },
-                            enabled = i < settings.cardOrder.lastIndex,
-                        ) { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Move ${card.label} down", tint = if (i < settings.cardOrder.lastIndex) c.text else c.textTertiary) }
+                    Group("Temperature colours") {
+                        TempPalette.entries.forEach { palette ->
+                            val selected = palette == settings.tempPalette
+                            Row(
+                                Modifier.fillMaxWidth().clickable { onTempPalette(palette) }.padding(vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(
+                                    Modifier
+                                        .width(96.dp)
+                                        .height(16.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Brush.horizontalGradient(palette.stops.map { Color(it.second) })),
+                                )
+                                Text(
+                                    palette.label,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = if (selected) c.text else c.textSecondary,
+                                    modifier = Modifier.weight(1f).padding(start = 14.dp),
+                                )
+                                if (selected) Icon(Icons.Filled.Check, contentDescription = "Selected", tint = c.precip)
+                            }
+                        }
                     }
-                }
-            }
-            Group("Widgets") {
-                Text("Refresh every", style = MaterialTheme.typography.bodyMedium, color = c.text)
-                Spacer(Modifier.height(8.dp))
-                Segmented(listOf("30 min" to 30, "1 hour" to 60, "2 hours" to 120), settings.refreshMinutes, onRefresh)
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "Widgets show your current location, or your first saved city if location is off.",
-                    style = MaterialTheme.typography.bodySmall, color = c.textSecondary,
-                )
-            }
-            Group("Alerts") {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Severe weather notifications", style = MaterialTheme.typography.bodyMedium, color = c.text)
+                    }
+                    Page.HomeScreen -> {
+                    Group("Home cards") {
+                        settings.cardOrder.forEachIndexed { i, card ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(card.label, style = MaterialTheme.typography.bodyMedium, color = c.text, modifier = Modifier.weight(1f))
+                                Switch(
+                                    checked = card !in settings.hiddenCards,
+                                    onCheckedChange = { onCardHidden(card, !it) },
+                                    colors = SwitchDefaults.colors(checkedTrackColor = c.precip),
+                                )
+                                IconButton(
+                                    onClick = { onCardOrder(settings.cardOrder.moved(i, i - 1)) },
+                                    enabled = i > 0,
+                                ) { Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Move ${card.label} up", tint = if (i > 0) c.text else c.textTertiary) }
+                                IconButton(
+                                    onClick = { onCardOrder(settings.cardOrder.moved(i, i + 1)) },
+                                    enabled = i < settings.cardOrder.lastIndex,
+                                ) { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Move ${card.label} down", tint = if (i < settings.cardOrder.lastIndex) c.text else c.textTertiary) }
+                            }
+                        }
+                    }
+                    }
+                    Page.Units -> {
+                    Group("Measurements") {
+                        Segmented(
+                            listOf("Metric · °C, km/h" to UnitSystem.Metric, "Imperial · °F, mph" to UnitSystem.Imperial),
+                            settings.units, onUnits,
+                        )
+                    }
+                    }
+                    Page.Widgets -> {
+                    Group("Refresh") {
+                        Text("Refresh every", style = MaterialTheme.typography.bodyMedium, color = c.text)
+                        Spacer(Modifier.height(8.dp))
+                        Segmented(listOf("30 min" to 30, "1 hour" to 60, "2 hours" to 120), settings.refreshMinutes, onRefresh)
+                        Spacer(Modifier.height(8.dp))
                         Text(
-                            "Official warnings for your location (Europe and US).",
+                            "Widgets show your current location, or your first saved city if location is off.",
                             style = MaterialTheme.typography.bodySmall, color = c.textSecondary,
                         )
                     }
-                    Switch(
-                        checked = settings.alertNotifications,
-                        onCheckedChange = onAlerts,
-                        colors = SwitchDefaults.colors(checkedTrackColor = c.precip),
-                    )
+                    }
+                    Page.Notifications -> {
+                    Group("Severe weather") {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Severe weather notifications", style = MaterialTheme.typography.bodyMedium, color = c.text)
+                                Text(
+                                    "Official warnings for your location (Europe and US).",
+                                    style = MaterialTheme.typography.bodySmall, color = c.textSecondary,
+                                )
+                            }
+                            Switch(
+                                checked = settings.alertNotifications,
+                                onCheckedChange = onAlerts,
+                                colors = SwitchDefaults.colors(checkedTrackColor = c.precip),
+                            )
+                        }
+                    }
+                    }
+                    Page.About -> {
+                    Group("Nimbus") {
+                        Text("Nimbus 1.0", style = MaterialTheme.typography.bodyMedium, color = c.text)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "Forecasts, air quality and city search by Open-Meteo.com (CC BY 4.0). " +
+                                "Alerts by MeteoAlarm (EUMETNET) and the US National Weather Service. " +
+                                "Design inspired by Dark Sky.",
+                            style = MaterialTheme.typography.bodySmall, color = c.textSecondary,
+                        )
+                    }
+                    }
                 }
-            }
-            Group("About") {
-                Text("Nimbus 1.0", style = MaterialTheme.typography.bodyMedium, color = c.text)
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "Forecasts, air quality and city search by Open-Meteo.com (CC BY 4.0). " +
-                        "Alerts by MeteoAlarm (EUMETNET) and the US National Weather Service. " +
-                        "Design inspired by Dark Sky.",
-                    style = MaterialTheme.typography.bodySmall, color = c.textSecondary,
-                )
             }
         }
     }
+}
+
+@Composable
+private fun Menu(settings: Settings, onOpen: (Page) -> Unit) {
+    val c = Nimbus.colors
+    NimbusCard(Modifier.fillMaxWidth()) {
+        Page.entries.forEachIndexed { i, page ->
+            if (i > 0) HorizontalDivider(color = c.divider)
+            Row(
+                Modifier.fillMaxWidth().clickable { onOpen(page) }.padding(vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(page.tint.copy(alpha = 0.18f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val icon = when (page) {
+                        Page.Appearance -> painterResource(R.drawable.ic_set_appearance)
+                        Page.HomeScreen -> rememberVectorPainter(Icons.Filled.Home)
+                        Page.Units -> painterResource(R.drawable.ic_temp)
+                        Page.Widgets -> painterResource(R.drawable.ic_set_widgets)
+                        Page.Notifications -> rememberVectorPainter(Icons.Filled.Notifications)
+                        Page.About -> rememberVectorPainter(Icons.Filled.Info)
+                    }
+                    Icon(icon, contentDescription = null, tint = page.tint, modifier = Modifier.size(20.dp))
+                }
+                Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                    Text(page.title, style = MaterialTheme.typography.bodyMedium, color = c.text)
+                    Text(summary(page, settings), style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                }
+                Icon(Icons.Filled.KeyboardArrowRight, contentDescription = null, tint = c.textTertiary)
+            }
+        }
+    }
+}
+
+/** The current choice on each page, shown under its menu row. */
+private fun summary(page: Page, s: Settings): String = when (page) {
+    Page.Appearance -> "${s.theme.name} theme, ${s.tempPalette.label} colours"
+    Page.HomeScreen -> "${s.cardOrder.count { it !in s.hiddenCards }} of ${s.cardOrder.size} cards shown"
+    Page.Units -> if (s.units == UnitSystem.Metric) "°C, km/h, mm" else "°F, mph, in"
+    Page.Widgets -> "Refresh every " + when (s.refreshMinutes) { 30 -> "30 min"; 60 -> "1 hour"; else -> "2 hours" }
+    Page.Notifications -> if (s.alertNotifications) "Severe weather on" else "Off"
+    Page.About -> "Version and data sources"
 }
 
 private fun <T> List<T>.moved(from: Int, to: Int): List<T> =

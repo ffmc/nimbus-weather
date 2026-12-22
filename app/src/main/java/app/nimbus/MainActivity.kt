@@ -132,6 +132,7 @@ class MainActivity : ComponentActivity() {
                                 hiddenCards = settings.hiddenCards,
                                 dismissedAlerts = settings.dismissedAlerts,
                                 onDismissAlerts = { scope.launch { graph.settings.dismissAlerts(it) } },
+                                onRestoreAlerts = { scope.launch { graph.settings.restoreAlerts(it) } },
                                 onRequestPermission = {
                                     locationPermission.launch(
                                         arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION),

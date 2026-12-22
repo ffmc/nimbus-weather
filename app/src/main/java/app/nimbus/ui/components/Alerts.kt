@@ -30,6 +30,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.nimbus.domain.Severity
@@ -70,6 +72,26 @@ fun AlertChip(alert: WeatherAlert, more: Int, time: TimeFormat, now: Long, onCli
         IconButton(onClick = onDismiss, modifier = Modifier.size(36.dp)) {
             Icon(Icons.Filled.Close, contentDescription = "Dismiss", tint = c.textSecondary, modifier = Modifier.size(16.dp))
         }
+    }
+}
+
+/** A closed warning or card, shrunk to a chip that brings it back when tapped. */
+@Composable
+fun HiddenChip(icon: Painter, label: String, color: Color, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val c = Nimbus.colors
+    val shape = RoundedCornerShape(20.dp)
+    Row(
+        modifier
+            .clip(shape)
+            .background(color.copy(alpha = if (c.isDark) 0.16f else 0.14f))
+            .border(1.dp, color.copy(alpha = 0.45f), shape)
+            .clickable(onClickLabel = "Show", onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(label, style = MaterialTheme.typography.labelLarge, color = c.text)
     }
 }
 

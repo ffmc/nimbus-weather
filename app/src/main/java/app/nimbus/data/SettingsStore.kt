@@ -86,6 +86,10 @@ class SettingsStore(private val context: Context) {
         p[Keys.dismissedAlerts] = (p[Keys.dismissedAlerts].orEmpty() + ids).toList().takeLast(100).toSet()
     }
 
+    suspend fun restoreAlerts(ids: Collection<String>) = store.edit { p ->
+        p[Keys.dismissedAlerts] = p[Keys.dismissedAlerts].orEmpty() - ids.toSet()
+    }
+
     private val placeList = ListSerializer(Place.serializer())
 
     private fun decodePlaces(p: Preferences): List<Place> =

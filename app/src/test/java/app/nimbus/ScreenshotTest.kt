@@ -142,6 +142,23 @@ class ScreenshotTest {
 
     @Test fun widgetTwoHoursLeft() = widget("widget_two_hours_left_dark", NimbusWidget(), 360, 170, true, bundle = hoursLeft(2))
 
+    @Test fun homeHiddenCardsDark() {
+        compose.setContent {
+            NimbusTheme(true) {
+                CompositionLocalProvider(LocalFormats provides formats) {
+                    Box(Modifier.background(Nimbus.colors.background)) {
+                        WeatherPage(
+                            SampleData.rainy(), SampleData.NOW, refreshing = false, error = null, onRefresh = {},
+                            dismissedAlerts = SampleData.rainy().alerts.map { it.id }.toSet() +
+                                "nexthour:${SampleData.rainy().place.id}:${SampleData.NOW / 10800}",
+                        )
+                    }
+                }
+            }
+        }
+        shoot("home_hidden_cards_dark")
+    }
+
     @Test fun homeClearNightDark() {
         compose.setContent { Home(SampleData.clearNight(), dark = true) }
         shoot("home_clear_night_dark")
@@ -221,6 +238,20 @@ class ScreenshotTest {
             }
         }
         shoot("settings_dark")
+    }
+
+    @Test fun settingsAppearanceDark() = settingsPage("Appearance", "settings_appearance_dark")
+
+    @Test fun settingsHomeScreenDark() = settingsPage("Home screen", "settings_home_dark")
+
+    private fun settingsPage(row: String, name: String) {
+        compose.setContent {
+            NimbusTheme(true) {
+                app.nimbus.ui.settings.SettingsScreen(app.nimbus.data.Settings(), {}, {}, {}, {}, {}, { _, _ -> }, {}, {})
+            }
+        }
+        compose.onNodeWithText(row).performClick()
+        shoot(name)
     }
 
     // ---- widgets ----

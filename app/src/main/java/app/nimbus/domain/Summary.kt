@@ -59,5 +59,14 @@ object Summary {
         }
     }
 
+    /** The next hour in a few words, for the chip that stands in for a closed card. */
+    fun nextHourShort(bundle: WeatherBundle, now: Long): String {
+        val start = minuteSeries(bundle.minutely, now).indexOfFirst { it >= Intensity.LIGHT }
+        val noun = precipNoun(
+            bundle.hourly.firstOrNull { it.condition.isPrecip }?.condition ?: bundle.current.condition,
+        ).replaceFirstChar { it.uppercase() }
+        return if (start <= 0) "$noun now" else "$noun in ${roundMinutes(start)} min"
+    }
+
     private fun roundMinutes(m: Int): Int = ((m / 5.0).roundToInt() * 5).coerceAtLeast(5)
 }
