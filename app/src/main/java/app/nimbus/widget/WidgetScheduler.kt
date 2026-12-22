@@ -1,7 +1,8 @@
 package app.nimbus.widget
 
 import android.content.Context
-import androidx.glance.appwidget.updateAll
+import androidx.glance.appwidget.GlanceAppWidgetManager
+import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -40,7 +41,11 @@ object WidgetScheduler {
 
 object WidgetUpdater {
     suspend fun updateAll(context: Context) {
-        NimbusWidget().updateAll(context)
+        val widget = NimbusWidget()
+        GlanceAppWidgetManager(context).getGlanceIds(NimbusWidget::class.java).forEach { id ->
+            updateAppWidgetState(context, id) { it[REFRESH_KEY] = System.currentTimeMillis() }
+            widget.update(context, id)
+        }
     }
 }
 

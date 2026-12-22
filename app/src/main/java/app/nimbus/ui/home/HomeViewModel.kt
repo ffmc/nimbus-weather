@@ -85,7 +85,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val bundle = repo.weather(place, force = force)
                 setPage(place.id) { PageState(bundle = bundle) }
-                if (place.isCurrentLocation) WidgetUpdater.updateAll(getApplication())
+                WidgetUpdater.updateAll(getApplication())
             } catch (e: Exception) {
                 val msg = if (e is IOException) "Couldn't reach the weather service." else "Something went wrong loading the forecast."
                 setPage(place.id) { it.copy(loading = false, error = msg) }

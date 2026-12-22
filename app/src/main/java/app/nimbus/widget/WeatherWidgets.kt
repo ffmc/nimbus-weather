@@ -1,5 +1,11 @@
 package app.nimbus.widget
 
+import app.nimbus.domain.rangeSpan
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
 import app.nimbus.domain.IconSet
 import android.content.Context
 import android.graphics.Bitmap
@@ -93,8 +99,6 @@ class WidgetModel(
     val palette: TempPalette = TempPalette.Current,
     val iconSet: IconSet = IconSet.Soft,
 ) {
-    fun with(units: UnitFormatter, palette: TempPalette, iconSet: IconSet) = WidgetModel(bundle, now, units, time, palette, iconSet)
-
     val hours: List<HourPoint> = bundle.hourly.filter { it.time + 3600 > now }
     val days: List<DayPoint> = bundle.daily.filter { it.date + 86400 > now }
 
@@ -240,12 +244,13 @@ private fun guideLabels(full: Double, widthDp: Int, heightDp: Int): ImageProvide
 }
 
 /**
- * One weather icon per column above smooth temperature line(s), as one bitmap so it spans the columns evenly.
- * When too short for two separate lines, a high/low chart shows the numbers only.
+ * One weather icon per column, as one bitmap so it spans the columns evenly. One series is drawn as a smooth line.
+ * High and low series become vertical range bars with the numbers in fixed rows above and below, or the numbers
+ * alone when too short for a bar. [current] is marked on the first bar.
  */
 private fun lineChart(
     icons: List<Pair<Condition, Boolean>>, lines: List<List<Double>>, temps: List<List<Double>>,
-    labels: List<List<String>>, widthDp: Int, heightDp: Int, palette: TempPalette, minRange: Double, iconSet: IconSet,
+    labels: List<List<String>>, widthDp: Int, heightDp: Int, palette: TempPalette, minRange: Double, iconSet: IconSet, current: Double?,
 ): ImageProvider {
     val k = 3f
     val w = (widthDp * k).toInt().coerceAtLeast(2)
@@ -279,46 +284,77 @@ private fun lineChart(
         return ImageProvider(bmp)
     }
 
-    val top = 1 * k + iconSize + (if (lines.size > 1) 26 else 17) * k
-    val bottom = h - (if (lines.size > 1) 19 else 5) * k
-    val positions = lineYs(lines, top, maxOf(bottom, top), minRange)
-    lines.forEachIndexed { li, values ->
-        val alpha = if (li == 0) 0xFF else 0xB0
-        val ys = positions[li]
-        val path = Path().apply {
-            moveTo(xs[0], ys[0])
-            for (i in 1 until n) {
-                val i0 = maxOf(i - 2, 0)
-                val i3 = minOf(i + 1, n - 1)
-                cubicTo(
-                    xs[i - 1] + (xs[i] - xs[i0]) / 6, ys[i - 1] + (ys[i] - ys[i0]) / 6,
-                    xs[i] - (xs[i3] - xs[i - 1]) / 6, ys[i] - (ys[i3] - ys[i - 1]) / 6,
-                    xs[i], ys[i],
-                )
-            }
-        }
-        val colors = temps[li].map { (WeatherPalette.temperature(it, palette).toArgb() and 0x00FFFFFF) or (alpha shl 24) }
-        p.style = Paint.Style.STROKE
-        p.strokeWidth = 2.5f * k
-        p.strokeCap = Paint.Cap.ROUND
-        p.color = colors[0]
-        if (n > 1) p.shader = LinearGradient(xs.first(), 0f, xs.last() + 1f, 0f, colors.toIntArray(), FloatArray(n) { (xs[it] - xs.first()) / (xs.last() - xs.first() + 1f) }, Shader.TileMode.CLAMP)
-        c.drawPath(path, p)
-        p.shader = null
-        p.style = Paint.Style.FILL
-        p.xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
-        for (i in 0 until n) c.drawCircle(xs[i], ys[i], 5f * k, p)
-        p.xfermode = null
+    val t = Paint(Paint.ANTI_ALIAS_FLAG)
+    t.textSize = 15 * k
+    t.textAlign = Paint.Align.CENTER
+    t.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+
+    if (lines.size > 1) {
+        val (highs, lows) = temps
+        val lo = lows.min()
+        val hi = highs.max()
+        val highBase = iconSize + 16 * k
+        val top = highBase + 5 * k
+        val bottom = h - 19 * k
+        val bw = 7 * k
         for (i in 0 until n) {
-            p.color = colors[i]
-            c.drawCircle(xs[i], ys[i], 3f * k, p)
+            p.color = 0x33FFFFFF
+            c.drawRoundRect(RectF(xs[i] - bw / 2, top, xs[i] + bw / 2, bottom), bw / 2, bw / 2, p)
+            val (y0, y1) = rangeSpan(lows[i], highs[i], lo, hi, top, bottom, bw)
+            p.color = 0xFF000000.toInt() // opaque, so the gradient isn't faded by the track's alpha
+            p.shader = LinearGradient(
+                0f, y0, 0f, y1,
+                WeatherPalette.temperature(highs[i], palette).toArgb(), WeatherPalette.temperature(lows[i], palette).toArgb(), Shader.TileMode.CLAMP,
+            )
+            c.drawRoundRect(RectF(xs[i] - bw / 2, y0, xs[i] + bw / 2, y1), bw / 2, bw / 2, p)
+            p.shader = null
+            if (i == 0 && current != null) {
+                val at = current.coerceIn(lows[i], highs[i])
+                val y = rangeSpan(at, at, lo, hi, top, bottom, 0f).second.coerceIn(y0 + bw / 2, y1 - bw / 2)
+                p.color = 0xFF33415C.toInt()
+                c.drawCircle(xs[i], y, bw * 0.6f, p)
+                p.color = 0xFFFFFFFF.toInt()
+                c.drawCircle(xs[i], y, bw * 0.35f, p)
+            }
+            t.color = 0xFFFFFFFF.toInt()
+            c.drawText(labels[0][i], xs[i], highBase, t)
+            t.color = 0xFFDCE6F2.toInt()
+            c.drawText(labels[1][i], xs[i], h - 3 * k, t)
         }
-        val t = Paint(Paint.ANTI_ALIAS_FLAG)
-        t.color = if (li == 0) 0xFFFFFFFF.toInt() else 0xFFDCE6F2.toInt()
-        t.textSize = 15 * k
-        t.textAlign = Paint.Align.CENTER
-        t.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        for (i in 0 until n) c.drawText(labels[li][i], xs[i], if (li == 0) ys[i] - 9 * k else ys[i] + 9 * k + t.textSize * 0.75f, t)
+        return ImageProvider(bmp)
+    }
+
+    val top = 1 * k + iconSize + 17 * k
+    val ys = lineYs(lines, top, maxOf(h - 5 * k, top), minRange)[0]
+    val path = Path().apply {
+        moveTo(xs[0], ys[0])
+        for (i in 1 until n) {
+            val i0 = maxOf(i - 2, 0)
+            val i3 = minOf(i + 1, n - 1)
+            cubicTo(
+                xs[i - 1] + (xs[i] - xs[i0]) / 6, ys[i - 1] + (ys[i] - ys[i0]) / 6,
+                xs[i] - (xs[i3] - xs[i - 1]) / 6, ys[i] - (ys[i3] - ys[i - 1]) / 6,
+                xs[i], ys[i],
+            )
+        }
+    }
+    val colors = temps[0].map { WeatherPalette.temperature(it, palette).toArgb() }
+    p.style = Paint.Style.STROKE
+    p.strokeWidth = 2.5f * k
+    p.strokeCap = Paint.Cap.ROUND
+    p.color = colors[0]
+    if (n > 1) p.shader = LinearGradient(xs.first(), 0f, xs.last() + 1f, 0f, colors.toIntArray(), FloatArray(n) { (xs[it] - xs.first()) / (xs.last() - xs.first() + 1f) }, Shader.TileMode.CLAMP)
+    c.drawPath(path, p)
+    p.shader = null
+    p.style = Paint.Style.FILL
+    p.xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
+    for (i in 0 until n) c.drawCircle(xs[i], ys[i], 5f * k, p)
+    p.xfermode = null
+    t.color = 0xFFFFFFFF.toInt()
+    for (i in 0 until n) {
+        p.color = colors[i]
+        c.drawCircle(xs[i], ys[i], 3f * k, p)
+        c.drawText(labels[0][i], xs[i], ys[i] - 9 * k, t)
     }
     return ImageProvider(bmp)
 }
@@ -330,12 +366,17 @@ class NimbusWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val model = WidgetData.load(context)
+        val first = WidgetData.load(context)
         val settings = context.graph.settings
         provideContent {
             val current by settings.settings.collectAsState(initial = null)
-            val s = current
-            Frame(if (model != null && s != null) model.with(UnitFormatter(s.units), s.tempPalette, s.iconSet) else model, currentState<Preferences>()[DAILY_KEY] ?: false)
+            val state = currentState<Preferences>()
+            var model by remember { mutableStateOf(first) }
+            // A running session does not call provideGlance again, so reload here.
+            LaunchedEffect(current, state[REFRESH_KEY]) {
+                if (current != null) WidgetData.load(context)?.let { model = it }
+            }
+            Frame(model, state[DAILY_KEY] ?: false)
         }
     }
 
@@ -503,7 +544,7 @@ private fun Chart(
     labels: List<String>, icons: List<Pair<Condition, Boolean>>, lines: List<List<Double>>, temps: List<List<Double>>,
     lineLabels: List<List<String>>, rows: List<ChartRow>,
     modifier: GlanceModifier, height: Int, widthDp: Int, palette: TempPalette, minRange: Double, iconSet: IconSet,
-    lane: List<Double>? = null, laneLabels: List<String> = emptyList(), laneFull: Double = RainScale.HOUR_MAX, gutter: Int = 0, guides: Boolean = false, tightLane: Int? = null,
+    lane: List<Double>? = null, laneLabels: List<String> = emptyList(), laneFull: Double = RainScale.HOUR_MAX, gutter: Int = 0, guides: Boolean = false, tightLane: Int? = null, current: Double? = null,
 ) {
     val fs = LocalFs.current
     val hourRow = hourRowFor(fs)
@@ -528,7 +569,7 @@ private fun Chart(
                 }
             }
             Image(
-                lineChart(icons, lines, temps, lineLabels, widthDp - gutter, chart, palette, minRange, iconSet),
+                lineChart(icons, lines, temps, lineLabels, widthDp - gutter, chart, palette, minRange, iconSet, current),
                 contentDescription = icons.joinToString { it.first.label },
                 contentScale = ContentScale.FillBounds,
                 modifier = GlanceModifier.fillMaxWidth().height(chart.dp),
@@ -582,7 +623,7 @@ private fun HourChart(m: WidgetModel, modifier: GlanceModifier, count: Int, heig
     )
 }
 
-/** The coming days: icons with high and low lines and their temperatures, then rain amount and chance. */
+/** The coming days: icons with a high-low range bar and its temperatures, then rain amount and chance. */
 @Composable
 private fun DayChart(m: WidgetModel, modifier: GlanceModifier, count: Int, height: Int, block: Boolean, showPop: Boolean, widthDp: Int) {
     val days = m.days.take(count)
@@ -598,7 +639,7 @@ private fun DayChart(m: WidgetModel, modifier: GlanceModifier, count: Int, heigh
         listOf(days.map { m.units.tempValue(it.tempMax).toDouble() }, days.map { m.units.tempValue(it.tempMin).toDouble() }),
         listOf(days.map { it.tempMax }, days.map { it.tempMin }),
         listOf(days.map { m.units.temp(it.tempMax) }, days.map { m.units.temp(it.tempMin) }), rows, modifier, height, widthDp, m.palette, minRange(m), m.iconSet,
-        gutter = gutter,
+        gutter = gutter, current = m.temperature,
     )
 }
 
@@ -610,6 +651,7 @@ class ToggleViewAction : ActionCallback {
 }
 
 private val DAILY_KEY = booleanPreferencesKey("daily")
+internal val REFRESH_KEY = longPreferencesKey("refreshed")
 
 private fun pill(widthDp: Int, heightDp: Int): ImageProvider {
     val w = widthDp * 3

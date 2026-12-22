@@ -270,7 +270,7 @@ class WeatherIconPainter(private val style: Style) {
         private fun vivid(surface: Surface) = when (surface) {
             Surface.Dark -> style(0xFFFFC400, 0xFFFFE27A, 0xFFE8F0FF, 0xFF6F93D6, 0xFF8A7BD8, 0xFF2FB8FF, 0xFF9FE8FF, 0xFFFFE000, 0xFF7FB0E0)
             Surface.Light -> style(0xFFFF9800, 0xFF6C7BE0, 0xFF8FBBF5, 0xFF5B86D6, 0xFF6A5ACD, 0xFF0077E6, 0xFF22A7E0, 0xFFF2A900, 0xFF5F93C8)
-            Surface.Widget -> style(0xFFFFC400, 0xFFFFE27A, 0xFFFFFFFF, 0xFF9CC4FF, 0xFFB9A8FF, 0xFF4FD0FF, 0xFFD6F6FF, 0xFFFFE000, 0xFFBFE0FF).copy(weight = 1.6f)
+            Surface.Widget -> style(0xFFFFA000, 0xFFFFE27A, 0xFFCDE4FF, 0xFF5C9CFF, 0xFF9C86FF, 0xFF1FC4FF, 0xFFD6F6FF, 0xFFFFE000, 0xFFA9D4FF).copy(weight = 1.6f)
         }
 
         /** One ink for everything, with a dimmer shade for the cloud behind. */

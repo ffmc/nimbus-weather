@@ -21,6 +21,15 @@ class IconSetTest {
             .bitmap(100, Condition.Clear, true).getPixel(50, 50),
     )
 
+    private fun rainIcon(set: IconSet) =
+        WeatherIconPainter(WeatherIconPainter.style(set, WeatherIconPainter.Surface.Widget)).bitmap(100, Condition.Cloudy, true)
+
+    @Test fun vividCloudDiffersFromSoftOnTheWidget() {
+        val soft = rainIcon(IconSet.Soft)
+        val vivid = rainIcon(IconSet.Vivid)
+        assertEquals(false, soft.getPixel(45, 60) == vivid.getPixel(45, 60))
+    }
+
     @Test fun outlineSunIsHollowAndOthersAreSolid() {
         assertEquals(0, centreAlpha(IconSet.Outline))
         listOf(IconSet.Soft, IconSet.Vivid, IconSet.Mono).forEach { assertEquals(255, centreAlpha(it)) }

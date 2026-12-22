@@ -10,6 +10,7 @@ The widget and app must be readable at a glance: weather by icon, temperature ch
 - Widget: the mm figure sits at the bottom of its bar (no separate mm row) and must be clearly readable. The chance % row stays.
 
 - Hourly rain bars and guides are hidden when none of the hours shown has rain; chance % stays.
+- The widget Days view draws each day as a vertical low-high range bar with the temperatures in fixed rows.
 
 ## Approaches considered
 - mm on the bar (chosen): keeps amount and chance in the 4x2 height.
