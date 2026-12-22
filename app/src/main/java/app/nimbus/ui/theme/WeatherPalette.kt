@@ -12,35 +12,6 @@ val LocalTempPalette = compositionLocalOf { TempPalette.Current }
 /** Colours that carry weather meaning. Shared by the app UI and the widget bitmaps. */
 object WeatherPalette {
 
-    /** Sky colour for a condition by day or night, used by the hourly band in the app and the widget. */
-    fun band(c: Condition, day: Boolean): Color = if (day) when (c) {
-        Condition.Clear -> Color(0xFFFFC83D)
-        Condition.MostlyClear -> Color(0xFFF7E08A)
-        Condition.PartlyCloudy -> Color(0xFFCDC7A0)
-        Condition.Cloudy -> Color(0xFFA3ACB8)
-        Condition.Fog -> Color(0xFFD8D0C2)
-        Condition.Drizzle -> Color(0xFF9CC7F0)
-        Condition.Rain -> Color(0xFF4F8FE0)
-        Condition.HeavyRain -> Color(0xFF1F4FA8)
-        Condition.FreezingRain, Condition.Sleet -> Color(0xFF1A9E8C)
-        Condition.Snow -> Color(0xFFFFFFFF)
-        Condition.HeavySnow -> Color(0xFF6C75B8)
-        Condition.Thunderstorm -> Color(0xFFE8643A)
-    } else when (c) {
-        Condition.Clear -> Color(0xFF26338F)
-        Condition.MostlyClear -> Color(0xFF4F60C0)
-        Condition.PartlyCloudy -> Color(0xFF7E83A8)
-        Condition.Cloudy -> Color(0xFF4C5565)
-        Condition.Fog -> Color(0xFF85807C)
-        Condition.Drizzle -> Color(0xFF8FB6E8)
-        Condition.Rain -> Color(0xFF3F86E8)
-        Condition.HeavyRain -> Color(0xFF7DB8FF)
-        Condition.FreezingRain, Condition.Sleet -> Color(0xFF3FCFB0)
-        Condition.Snow -> Color(0xFFE4EAFA)
-        Condition.HeavySnow -> Color(0xFFD2CCF7)
-        Condition.Thunderstorm -> Color(0xFFF0784A)
-    }
-
     /** Two-stop gradient for the current weather, shared by the widget background and the top of the app. */
     fun skyGradient(c: Condition, day: Boolean): Pair<Color, Color> = if (day) when (c) {
         Condition.Clear, Condition.MostlyClear -> Color(0xFF2A6CC8) to Color(0xFF5B9FE4)

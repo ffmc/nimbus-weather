@@ -7,9 +7,10 @@ import android.view.View
 import android.widget.FrameLayout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -97,6 +98,50 @@ class ScreenshotTest {
         shoot("home_rainy_light")
     }
 
+    @Test fun homeHeavyRainDark() {
+        compose.setContent { Home(heavyRain(), dark = true) }
+        shoot("home_heavy_rain_dark")
+    }
+
+    @Config(qualifiers = "w400dp-h1300dp-xxhdpi")
+    @Test fun homeBigFontDark() {
+        RuntimeEnvironment.setFontScale(1.3f)
+        compose.setContent { Home(heavyRain(), dark = true) }
+        shoot("home_bigfont_dark")
+    }
+
+    @Config(qualifiers = "w400dp-h900dp-xxhdpi")
+    @Test fun sheetPrecipitationHeavy() = sheet(HomeCard.Precipitation, heavyRain(), "sheet_precipitation_heavy_dark")
+
+    /** A forecast with only [n] hours left, as after about two days offline. */
+    private fun hoursLeft(n: Int): WeatherBundle {
+        val b = SampleData.rainy()
+        return b.copy(hourly = b.hourly.filter { it.time + 3600 > SampleData.NOW + 60 }.take(n))
+    }
+
+    @Config(qualifiers = "w400dp-h2900dp-xxhdpi")
+    @Test fun homeOneHourLeft() {
+        compose.setContent { Home(hoursLeft(1), dark = true) }
+        shoot("home_one_hour_left_dark")
+    }
+
+    @Test fun homeNoHoursLeft() {
+        compose.setContent { Home(hoursLeft(0), dark = true) }
+        compose.onRoot().assertExists()
+    }
+
+    @Test fun sheetsWithNoHoursLeft() {
+        var card by androidx.compose.runtime.mutableStateOf(HomeCard.entries.first())
+        compose.setContent {
+            NimbusTheme(true) {
+                CompositionLocalProvider(LocalFormats provides formats) { DetailSheetContent(card, hoursLeft(0), SampleData.NOW) }
+            }
+        }
+        HomeCard.entries.forEach { card = it; compose.waitForIdle() }
+    }
+
+    @Test fun widgetTwoHoursLeft() = widget("widget_two_hours_left_dark", NimbusWidget(), 360, 170, true, bundle = hoursLeft(2))
+
     @Test fun homeClearNightDark() {
         compose.setContent { Home(SampleData.clearNight(), dark = true) }
         shoot("home_clear_night_dark")
@@ -133,17 +178,17 @@ class ScreenshotTest {
         shoot("home_clear_day_light")
     }
 
-    private fun sheet(card: HomeCard) {
+    private fun sheet(card: HomeCard, bundle: WeatherBundle = SampleData.rainy(), name: String = "sheet_${card.name.lowercase()}_dark") {
         compose.setContent {
             NimbusTheme(true) {
                 CompositionLocalProvider(LocalFormats provides formats) {
                     androidx.compose.foundation.layout.Box(Modifier.background(Nimbus.colors.surface)) {
-                        DetailSheetContent(card, SampleData.rainy(), SampleData.NOW)
+                        DetailSheetContent(card, bundle, SampleData.NOW)
                     }
                 }
             }
         }
-        shoot("sheet_${card.name.lowercase()}_dark")
+        shoot(name)
     }
 
     @Config(qualifiers = "w400dp-h900dp-xxhdpi")
@@ -189,13 +234,12 @@ class ScreenshotTest {
     }
 
     @OptIn(ExperimentalGlanceRemoteViewsApi::class)
-    private fun widget(name: String, inner: NimbusWidget, w: Int, h: Int, dark: Boolean, palette: app.nimbus.domain.TempPalette = app.nimbus.domain.TempPalette.Current, daily: Boolean = false, fontScale: Float = 1f) {
+    private fun widget(name: String, inner: NimbusWidget, w: Int, h: Int, dark: Boolean, palette: app.nimbus.domain.TempPalette = app.nimbus.domain.TempPalette.Current, daily: Boolean = false, fontScale: Float = 1f, bundle: WeatherBundle = SampleData.rainy(), system: UnitSystem = UnitSystem.Metric) {
         RuntimeEnvironment.setFontScale(fontScale)
         if (dark) RuntimeEnvironment.setQualifiers("+night")
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val bundle = SampleData.rainy()
         val model = WidgetModel(
-            bundle, SampleData.NOW + 60, UnitFormatter(UnitSystem.Metric),
+            bundle, SampleData.NOW + 60, UnitFormatter(system),
             TimeFormat(bundle.utcOffsetSeconds, true, Locale.UK), palette,
         )
         val views = runBlocking { Fixed(inner, model, daily).compose(context, size = DpSize(w.dp, h.dp)) }
@@ -221,6 +265,17 @@ class ScreenshotTest {
         bmp.captureRoboImage("screenshots/$name.png")
     }
 
+    private fun heavyRain(): WeatherBundle {
+        val b = SampleData.rainy()
+        val first = b.hourly.indexOfFirst { it.time + 3600 > SampleData.NOW + 60 } + 1
+        val mm = listOf(0.05, 2.5, 7.6, 12.0)
+        return b.copy(hourly = b.hourly.mapIndexed { i, h -> mm.getOrNull(i - first)?.let { h.copy(precipitation = it) } ?: h })
+    }
+
+    @Test fun widgetHeavyRainDark() = widget("widget_heavy_rain_dark", NimbusWidget(), 360, 170, true, bundle = heavyRain())
+    @Test fun widgetNarrowMediumDark() = widget("widget_narrow_medium_dark", NimbusWidget(), 260, 170, true)
+    @Test fun widgetImperialDark() = widget("widget_imperial_dark", NimbusWidget(), 360, 170, true, system = UnitSystem.Imperial)
+    @Test fun widgetCompactDailyDark() = widget("widget_compact_daily_dark", NimbusWidget(), 330, 110, true, daily = true)
     @Test fun widgetMediumSunsetDark() = widget("widget_medium_sunset_dark", NimbusWidget(), 360, 170, true, app.nimbus.domain.TempPalette.Sunset)
     @Test fun widgetSmallLight() = widget("widget_small_light", NimbusWidget(), 170, 170, false)
     @Test fun widgetSmallDark() = widget("widget_small_dark", NimbusWidget(), 170, 170, true)

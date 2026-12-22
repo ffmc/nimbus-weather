@@ -84,12 +84,5 @@ class LocationsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun remove(place: Place) = viewModelScope.launch { graph.settings.removePlace(place.id) }
 
-    fun move(from: Int, to: Int) {
-        val list = saved.value.toMutableList()
-        if (from !in list.indices || to !in list.indices) return
-        list.add(to, list.removeAt(from))
-        viewModelScope.launch { graph.settings.setSavedPlaces(list) }
-    }
-
     fun persistOrder(list: List<Place>) = viewModelScope.launch { graph.settings.setSavedPlaces(list) }
 }

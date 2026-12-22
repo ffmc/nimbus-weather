@@ -1,5 +1,7 @@
 package app.nimbus.ui.components
 
+import app.nimbus.domain.RainScale
+import app.nimbus.domain.Intensity
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -57,8 +59,9 @@ private val sheetCards = setOf(
 
 fun hasSheet(card: HomeCard) = card in sheetCards
 
-fun hasSheet(card: HomeCard, bundle: WeatherBundle) =
-    hasSheet(card) && (card != HomeCard.AirQuality || bundle.air?.europeanAqi != null)
+fun hasSheet(card: HomeCard, bundle: WeatherBundle, now: Long) =
+    hasSheet(card) && (card != HomeCard.AirQuality || bundle.air?.europeanAqi != null) &&
+        (card == HomeCard.Sun || card == HomeCard.Moon || bundle.hourly.any { it.time + 3600 > now })
 
 private class Band(val label: String, val from: Double, val color: Color)
 
@@ -78,6 +81,8 @@ private class SheetData(
     val days: List<Pair<String, String>> = emptyList(),
     val floor: Double? = null,
     val ceiling: Double? = null,
+    /** Named reference values. When present they replace the evenly spaced grid lines. */
+    val guides: List<Pair<Double, String>> = emptyList(),
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -151,65 +156,79 @@ private fun HourChart(d: SheetData, time: TimeFormat) {
     val labelStyle = TextStyle(fontFamily = Inter, fontSize = 11.sp, color = c.textTertiary)
     val valueStyle = TextStyle(fontFamily = Inter, fontSize = 12.sp, color = c.text)
     val n = d.values.size
-    Box(Modifier.fillMaxWidth().horizontalScroll(scroll)) {
-        Canvas(Modifier.width(step * n).height(170.dp)) {
-            val axisH = 22.dp.toPx()
-            val topPad = 22.dp.toPx()
-            val chartH = size.height - axisH - topPad
-            val all = d.values + (d.second ?: emptyList())
-            val lo = d.floor ?: if (d.bars) 0.0 else all.min()
-            var hi = d.ceiling ?: all.max()
-            if (hi - lo < 1e-6) hi = lo + 1
-            val pad = if (d.bars || d.ceiling != null) 0.0 else (hi - lo) * 0.12
-            val yLo = if (d.floor != null || d.bars) lo else lo - pad
-            val yHi = hi + pad
-            fun y(v: Double) = topPad + chartH * (1 - ((v - yLo) / (yHi - yLo)).coerceIn(0.0, 1.0)).toFloat()
-            fun x(i: Int) = step.toPx() * (i + 0.5f)
-            val dash = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 5.dp.toPx()))
-            for (g in 0..2) {
-                val gy = topPad + chartH * g / 2f
-                drawLine(c.divider, Offset(0f, gy), Offset(size.width, gy), 1.dp.toPx(), pathEffect = dash)
-            }
-            drawLine(c.divider, Offset(0f, topPad + chartH), Offset(size.width, topPad + chartH), 1.dp.toPx())
-
-            if (d.bars) {
-                val bw = step.toPx() * 0.5f
-                d.values.forEachIndexed { i, v ->
-                    val top = y(v)
-                    val h = (topPad + chartH - top).coerceAtLeast(if (v > 0) 3.dp.toPx() else 0f)
-                    drawRoundRect(d.color(v), Offset(x(i) - bw / 2, topPad + chartH - h), Size(bw, h), CornerRadius(4.dp.toPx()))
+    Row(Modifier.fillMaxWidth()) {
+        if (d.guides.isNotEmpty()) {
+            val labelWidth = with(density) { d.guides.maxOf { measurer.measure(it.second, labelStyle).size.width }.toDp() } + 8.dp
+        Canvas(Modifier.width(labelWidth).height(170.dp)) {
+                val chartH = size.height - 44.dp.toPx()
+                d.guides.forEach { (v, name) ->
+                    val t = measurer.measure(name, labelStyle)
+                    val y = 22.dp.toPx() + chartH * (1 - (v / d.ceiling!!)).toFloat()
+                    drawText(t, topLeft = Offset(0f, y - t.size.height / 2))
                 }
-            } else {
-                d.second?.let { s ->
+            }
+        }
+        Box(Modifier.weight(1f).horizontalScroll(scroll)) {
+            Canvas(Modifier.width(step * n).height(170.dp)) {
+                val axisH = 22.dp.toPx()
+                val topPad = 22.dp.toPx()
+                val chartH = size.height - axisH - topPad
+                val all = d.values + (d.second ?: emptyList())
+                val lo = d.floor ?: if (d.bars) 0.0 else all.min()
+                var hi = d.ceiling ?: all.max()
+                if (hi - lo < 1e-6) hi = lo + 1
+                val pad = if (d.bars || d.ceiling != null) 0.0 else (hi - lo) * 0.12
+                val yLo = if (d.floor != null || d.bars) lo else lo - pad
+                val yHi = hi + pad
+                fun y(v: Double) = topPad + chartH * (1 - ((v - yLo) / (yHi - yLo)).coerceIn(0.0, 1.0)).toFloat()
+                fun x(i: Int) = step.toPx() * (i + 0.5f)
+                val dash = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 5.dp.toPx()))
+                val grid = if (d.guides.isEmpty()) listOf(0f, 0.5f, 1f).map { topPad + chartH * it } else d.guides.map { y(it.first) }
+                for (gy in grid) {
+                    drawLine(c.divider, Offset(0f, gy), Offset(size.width, gy), 1.dp.toPx(), pathEffect = dash)
+                }
+                drawLine(c.divider, Offset(0f, topPad + chartH), Offset(size.width, topPad + chartH), 1.dp.toPx())
+
+                if (d.bars) {
+                    val bw = step.toPx() * 0.5f
+                    d.values.forEachIndexed { i, v ->
+                        val top = y(v)
+                        val h = (topPad + chartH - top).coerceAtLeast(if (v > 0) 3.dp.toPx() else 0f)
+                        drawRoundRect(d.color(v), Offset(x(i) - bw / 2, topPad + chartH - h), Size(bw, h), CornerRadius(4.dp.toPx()))
+                    }
+                } else {
+                    d.second?.let { s ->
+                        val p = Path()
+                        s.forEachIndexed { i, v -> if (i == 0) p.moveTo(x(i), y(v)) else p.lineTo(x(i), y(v)) }
+                        drawPath(p, c.textTertiary, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, pathEffect = dash))
+                    }
                     val p = Path()
-                    s.forEachIndexed { i, v -> if (i == 0) p.moveTo(x(i), y(v)) else p.lineTo(x(i), y(v)) }
-                    drawPath(p, c.textTertiary, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, pathEffect = dash))
+                    d.values.forEachIndexed { i, v -> if (i == 0) p.moveTo(x(i), y(v)) else p.lineTo(x(i), y(v)) }
+                    drawPath(p, d.color(d.values[d.nowIndex.coerceIn(0, n - 1)]), style = Stroke(3.dp.toPx(), cap = StrokeCap.Round))
+                    d.values.forEachIndexed { i, v -> if (i == d.nowIndex) drawCircle(d.color(v), 4.5.dp.toPx(), Offset(x(i), y(v))) }
                 }
-                val p = Path()
-                d.values.forEachIndexed { i, v -> if (i == 0) p.moveTo(x(i), y(v)) else p.lineTo(x(i), y(v)) }
-                drawPath(p, d.color(d.values[d.nowIndex.coerceIn(0, n - 1)]), style = Stroke(3.dp.toPx(), cap = StrokeCap.Round))
-                d.values.forEachIndexed { i, v -> if (i == d.nowIndex) drawCircle(d.color(v), 4.5.dp.toPx(), Offset(x(i), y(v))) }
-            }
 
-            if (d.nowIndex > 0) {
-                drawLine(c.textTertiary, Offset(x(d.nowIndex), topPad), Offset(x(d.nowIndex), topPad + chartH), 1.dp.toPx(), pathEffect = dash)
-            }
+                if (d.nowIndex > 0) {
+                    drawLine(c.textTertiary, Offset(x(d.nowIndex), topPad), Offset(x(d.nowIndex), topPad + chartH), 1.dp.toPx(), pathEffect = dash)
+                }
 
-            val maxI = d.values.indices.maxBy { d.values[it] }
-            val minI = d.values.indices.minBy { d.values[it] }
-            val marks = if (d.bars) listOf(maxI).filter { d.values[it] > 0 } else listOf(maxI, minI).distinct()
-            marks.forEach { i ->
-                val t = measurer.measure(d.format(d.values[i]), valueStyle)
-                val ty = if (i == maxI) y(d.values[i]) - t.size.height - 6.dp.toPx() else y(d.values[i]) + 6.dp.toPx()
-                drawText(t, topLeft = Offset((x(i) - t.size.width / 2).coerceIn(0f, size.width - t.size.width), ty.coerceAtLeast(0f)))
-            }
+                val maxI = d.values.indices.maxBy { d.values[it] }
+                val minI = d.values.indices.minBy { d.values[it] }
+                val over = d.ceiling?.let { top -> d.values.indices.filter { d.values[it] > top } }.orEmpty()
+                val marks = if (d.bars) (over + maxI).distinct().filter { d.values[it] > 0 } else listOf(maxI, minI).distinct()
+                marks.forEach { i ->
+                    val t = measurer.measure(d.format(d.values[i]), valueStyle)
+                    val ty = if (d.bars || i == maxI) y(d.values[i]) - t.size.height - 6.dp.toPx() else y(d.values[i]) + 6.dp.toPx()
+                    drawText(t, topLeft = Offset((x(i) - t.size.width / 2).coerceIn(0f, size.width - t.size.width), ty.coerceAtLeast(0f)))
+                }
 
-            d.times.forEachIndexed { i, ts ->
-                val hour = time.hourOfDay(ts)
-                if (i % 3 == 0 || hour == 0) {
-                    val label = if (hour == 0) time.weekday(ts) else time.hour(ts)
-                    val t = measurer.measure(label, labelStyle)
-                    drawText(t, topLeft = Offset(x(i) - t.size.width / 2, size.height - t.size.height))
+                d.times.forEachIndexed { i, ts ->
+                    val hour = time.hourOfDay(ts)
+                    if (i % 3 == 0 || hour == 0) {
+                        val label = if (hour == 0) time.weekday(ts) else time.hour(ts)
+                        val t = measurer.measure(label, labelStyle)
+                        drawText(t, topLeft = Offset(x(i) - t.size.width / 2, size.height - t.size.height))
+                    }
                 }
             }
         }
@@ -291,7 +310,8 @@ private fun sheetData(card: HomeCard, bundle: WeatherBundle, now: Long, u: UnitF
                 ),
                 bands = rainBands, marker = cur.precipitation,
                 days = days.mapIndexed { i, d -> dayLabel(i, d.date) to "${u.precip(d.precipSum).replace(" ", "\n")}\n${d.precipProbability}%" },
-                ceiling = null,
+                ceiling = RainScale.HOUR_MAX,
+                guides = listOf(Intensity.MODERATE to "Moderate", Intensity.HEAVY to "Heavy"),
             )
         }
         HomeCard.Humidity -> SheetData(

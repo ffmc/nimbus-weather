@@ -41,7 +41,6 @@ object SampleData {
                 windSpeed = 18.0 + i % 5,
                 windDirection = 300,
                 humidity = 70 + (i * 3) % 20,
-                dewPoint = 9.0,
                 pressure = 1009.0 + i * 0.3,
                 visibility = 18000.0 - i * 150,
                 uvIndex = if (hourOfDay in 10..15) 2.0 else 0.0,
@@ -67,8 +66,8 @@ object SampleData {
             fetchedAt = NOW - 120,
             utcOffsetSeconds = OFFSET,
             current = CurrentConditions(
-                time = NOW, temperature = 13.2, feelsLike = 11.0, humidity = 82, dewPoint = 10.2,
-                precipitation = 0.0, weatherCode = 3, isDay = true, cloudCover = 90, pressure = 1009.0,
+                temperature = 13.2, feelsLike = 11.0, humidity = 82, dewPoint = 10.2,
+                precipitation = 0.0, weatherCode = 3, isDay = true, pressure = 1009.0,
                 windSpeed = 22.0, windDirection = 300, windGust = 41.0, visibility = 18000.0, uvIndex = 1.0,
             ),
             minutely = listOf(0.0, 0.05, 0.35, 0.7, 0.9, 0.6, 0.5, 0.3).mapIndexed { i, mm ->

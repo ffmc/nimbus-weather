@@ -52,6 +52,7 @@ private enum class Screen { Home, Locations, Settings }
 class MainActivity : ComponentActivity() {
     private val home: HomeViewModel by viewModels()
     private val locations: LocationsViewModel by viewModels()
+    private var canNotify by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -90,7 +91,10 @@ class MainActivity : ComponentActivity() {
                     }
                     val notificationPermission = rememberLauncherForActivityResult(
                         ActivityResultContracts.RequestPermission(),
-                    ) { granted -> scope.launch { graph.settings.setAlertNotifications(granted) } }
+                    ) { granted ->
+                        canNotify = granted
+                        scope.launch { graph.settings.setAlertNotifications(granted) }
+                    }
 
                     // Ask for location once on a fresh launch; afterwards the home page offers a button.
                     val firstLaunch = savedInstanceState == null
@@ -147,9 +151,15 @@ class MainActivity : ComponentActivity() {
                                 },
                             )
                             Screen.Settings -> SettingsScreen(
-                                settings = settings,
+                                // The switch reads off while Android is not letting notifications through.
+                                settings = settings.copy(alertNotifications = settings.alertNotifications && canNotify),
                                 onBack = { screen = Screen.Home },
-                                onUnits = { scope.launch { graph.settings.setUnits(it) } },
+                                onUnits = { units ->
+                                    scope.launch {
+                                        graph.settings.setUnits(units)
+                                        WidgetUpdater.updateAll(context)
+                                    }
+                                },
                                 onTheme = { scope.launch { graph.settings.setTheme(it) } },
                                 onTempPalette = { palette ->
                                     scope.launch {
@@ -184,5 +194,6 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // Pick up a permission granted from system settings while we were away.
         home.onPermission(graph.location.hasPermission())
+        canNotify = Notifications.canNotify(this)
     }
 }

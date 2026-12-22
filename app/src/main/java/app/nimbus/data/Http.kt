@@ -29,13 +29,13 @@ fun buildHttpClient(): OkHttpClient = OkHttpClient.Builder()
     }
     .build()
 
-class HttpException(val code: Int, message: String) : IOException(message)
+class HttpException(message: String) : IOException(message)
 
 suspend fun OkHttpClient.getString(url: HttpUrl, headers: Map<String, String> = emptyMap()): String =
     withContext(Dispatchers.IO) {
         val request = Request.Builder().url(url).apply { headers.forEach { (k, v) -> header(k, v) } }.build()
         newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw HttpException(response.code, "HTTP ${response.code} for ${url.host}")
+            if (!response.isSuccessful) throw HttpException("HTTP ${response.code} for ${url.host}")
             response.body?.string() ?: throw IOException("Empty body from ${url.host}")
         }
     }

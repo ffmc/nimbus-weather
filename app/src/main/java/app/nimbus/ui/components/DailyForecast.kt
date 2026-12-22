@@ -38,12 +38,11 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import app.nimbus.domain.DayPoint
-import app.nimbus.domain.Summary
 import app.nimbus.domain.UnitFormatter
 import app.nimbus.domain.WeatherBundle
-import app.nimbus.domain.uvLabel
 import app.nimbus.ui.icons.WeatherIcon
 import app.nimbus.ui.theme.Nimbus
 import app.nimbus.ui.theme.LocalTempPalette
@@ -115,7 +114,7 @@ private fun DayRow(
             .padding(horizontal = 18.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.width(56.dp)) {
+        Column(Modifier.width(56.dp * LocalDensity.current.fontScale.coerceAtLeast(1f))) {
             Text(label, style = MaterialTheme.typography.bodyLarge, color = c.text)
             Text("$dayNumber", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
         }

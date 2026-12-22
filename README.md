@@ -4,7 +4,7 @@ A native Android weather app with Home Screen widgets, styled after Dark Sky.
 
 - Current conditions and forecast for your location, plus saved cities (swipe between them)
 - Dark Sky–style "next hour" precipitation graph and natural-language summaries
-- 48-hour timeline with condition band and temperature curve, 10-day forecast with range bars
+- 24-hour timeline with weather icons, temperature curve and rain bars, 10-day forecast with range bars
 - Severe weather alerts (MeteoAlarm in Europe, NWS in the US) with optional notifications
 - Air quality, UV, wind, humidity, pressure, visibility, sun arc and moon phase
 - Follows the phone's dark/light mode (or force either in Settings)

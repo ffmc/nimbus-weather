@@ -42,7 +42,6 @@ import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.action.actionStartActivity
 import androidx.glance.appwidget.background
-import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.color.ColorProvider
 import androidx.glance.layout.Alignment
@@ -68,10 +67,14 @@ import app.nimbus.R
 import app.nimbus.domain.Condition
 import app.nimbus.domain.DayPoint
 import app.nimbus.domain.HourPoint
+import app.nimbus.domain.Intensity
+import app.nimbus.domain.RainScale
 import app.nimbus.domain.TempPalette
 import app.nimbus.domain.TimeFormat
 import app.nimbus.domain.UnitFormatter
+import app.nimbus.domain.UnitSystem
 import app.nimbus.domain.WeatherBundle
+import app.nimbus.domain.lineYs
 import app.nimbus.graph
 import app.nimbus.ui.icons.WeatherIconPainter
 import app.nimbus.ui.theme.WeatherPalette
@@ -139,7 +142,7 @@ private object W {
         )
 }
 
-private val iconPainter = ThreadLocal.withInitial { WeatherIconPainter(WeatherIconPainter.Neutral) }
+private val iconPainter = ThreadLocal.withInitial { WeatherIconPainter(WeatherIconPainter.Widget) }
 
 private fun icon(condition: Condition, isDay: Boolean, px: Int): ImageProvider =
     ImageProvider(iconPainter.get()!!.bitmap(px, condition, isDay))
@@ -165,32 +168,81 @@ private fun rangeBar(min: Double, max: Double, lo: Double, hi: Double, palette: 
     return ImageProvider(bmp)
 }
 
-/** Rain amount bars, one per column, scaled so [full] mm reaches the top. */
-private fun rainBars(mm: List<Double>, full: Double, widthDp: Int, heightDp: Int): ImageProvider {
+/** Height above the lane's bottom of a full bar, leaving room for the top guide label. */
+private fun barArea(h: Int, k: Float) = h - 6 * k
+
+/**
+ * Rain bars, one per column, on a fixed scale where [full] mm fills the lane. Each amount is written at the foot
+ * of its column, with a faint shadow so it reads over both the bar and the sky.
+ */
+private fun rainBars(mm: List<Double>, labels: List<String>, full: Double, guides: Boolean, widthDp: Int, heightDp: Int, fontScale: Float): ImageProvider {
     val k = 3f
     val w = (widthDp * k).toInt().coerceAtLeast(2)
     val h = (heightDp * k).toInt().coerceAtLeast(2)
     val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     val c = Canvas(bmp)
     val p = Paint(Paint.ANTI_ALIAS_FLAG)
-    p.color = 0x33FFFFFF
+    p.color = 0x55FFFFFF
     c.drawRect(0f, h - 1f * k, w.toFloat(), h.toFloat(), p)
-    p.color = 0xFF8FC4FF.toInt()
     val col = w.toFloat() / mm.size
-    val bw = 16 * k
+    val bw = minOf(36 * k, col - 4 * k)
+    val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = 11 * k * fontScale
+        textAlign = Paint.Align.CENTER
+        typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+        setShadowLayer(2 * k, 0f, 0f, 0x73000000)
+    }
+    if (guides) {
+        listOf(Intensity.MODERATE, Intensity.HEAVY).forEach { v ->
+            val y = h - RainScale.fraction(v, full) * barArea(h, k)
+            val behindText = y > h - 4 * k - text.textSize
+            var x = 0f
+            while (x < w) {
+                val i = (x / col).toInt().coerceAtMost(mm.size - 1)
+                val clear = text.measureText(labels[i]) / 2 + 4 * k
+                if (!behindText || kotlin.math.abs(x + 1.5f * k - (i + 0.5f) * col) > clear) c.drawRect(x, y, x + 3 * k, y + 1f * k, p)
+                x += 7 * k
+            }
+        }
+    }
     mm.forEachIndexed { i, v ->
-        if (v <= 0) return@forEachIndexed
-        val bh = maxOf(4 * k, (v / full).coerceAtMost(1.0).toFloat() * (h - 3 * k))
         val x = (i + 0.5f) * col
-        c.drawRoundRect(RectF(x - bw / 2, h - 1f * k - bh, x + bw / 2, h - 1f * k), 3 * k, 3 * k, p)
+        if (v > 0) {
+            val top = h - RainScale.barHeight(v, full, barArea(h, k), k)
+            p.color = 0xFF6FB4FF.toInt()
+            c.drawRoundRect(RectF(x - bw / 2, top, x + bw / 2, h.toFloat()), minOf(3 * k, (h - top) / 2), minOf(3 * k, (h - top) / 2), p)
+        }
+        text.color = if (v > 0) 0xE6FFFFFF.toInt() else 0xFFB4C2D4.toInt()
+        c.drawText(labels[i], x, h - 4 * k, text)
     }
     return ImageProvider(bmp)
 }
 
-/** Sky band plus smooth temperature line(s) for the chart columns, as one bitmap so it spans them evenly. */
+/** "mod" and "heavy", level with the guide lines of [rainBars]. */
+private fun guideLabels(full: Double, widthDp: Int, heightDp: Int): ImageProvider {
+    val k = 3f
+    val w = (widthDp * k).toInt()
+    val h = (heightDp * k).toInt()
+    val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    val c = Canvas(bmp)
+    val t = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFFDCE6F2.toInt()
+        textSize = 9 * k
+        textAlign = Paint.Align.RIGHT
+    }
+    listOf(Intensity.MODERATE to "mod", Intensity.HEAVY to "heavy").forEach { (v, name) ->
+        c.drawText(name, w - 1 * k, h - RainScale.fraction(v, full) * barArea(h, k) + 3 * k, t)
+    }
+    return ImageProvider(bmp)
+}
+
+/**
+ * One weather icon per column above smooth temperature line(s), as one bitmap so it spans the columns evenly.
+ * When too short for two separate lines, a high/low chart shows the numbers only.
+ */
 private fun lineChart(
-    sky: List<Pair<Condition, Boolean>>, lines: List<List<Double>>, scale: Pair<Double, Double>, temps: List<List<Double>>,
-    labels: List<List<String>>, widthDp: Int, heightDp: Int, palette: TempPalette,
+    icons: List<Pair<Condition, Boolean>>, lines: List<List<Double>>, temps: List<List<Double>>,
+    labels: List<List<String>>, widthDp: Int, heightDp: Int, palette: TempPalette, minRange: Double,
 ): ImageProvider {
     val k = 3f
     val w = (widthDp * k).toInt().coerceAtLeast(2)
@@ -198,33 +250,36 @@ private fun lineChart(
     val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     val c = Canvas(bmp)
     val p = Paint(Paint.ANTI_ALIAS_FLAG)
-    val n = sky.size
+    val n = icons.size
     val col = w.toFloat() / n
-    val bandY = 4 * k
-    val bandH = 6 * k
-
-    p.color = 0x33FFFFFF
-    c.drawRoundRect(RectF(0f, bandY, w.toFloat(), bandY + bandH), bandH / 2, bandH / 2, p)
-    var start = 0
-    for (i in 1..n) {
-        if (i == n || sky[i] != sky[start]) {
-            p.color = WeatherPalette.band(sky[start].first, sky[start].second).toArgb()
-            c.drawRoundRect(RectF(start * col + 1f, bandY, i * col - 1f, bandY + bandH), bandH / 2, bandH / 2, p)
-            start = i
+    val xs = List(n) { (it + 0.5f) * col }
+    val short = heightDp < 64
+    val numbersOnly = lines.size > 1 && heightDp < 72
+    val iconSize = (if (numbersOnly) 14 else if (short) 16 else if (lines.size > 1) 20 else 22) * k
+    icons.forEachIndexed { i, (condition, isDay) ->
+        c.save()
+        c.translate(xs[i] - iconSize / 2, 1 * k)
+        iconPainter.get()!!.draw(c, iconSize, iconSize, condition, isDay)
+        c.restore()
+    }
+    if (numbersOnly) {
+        val t = Paint(Paint.ANTI_ALIAS_FLAG)
+        t.textSize = 13 * k
+        t.textAlign = Paint.Align.CENTER
+        t.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        labels.forEachIndexed { li, row ->
+            t.color = if (li == 0) 0xFFFFFFFF.toInt() else 0xFFDCE6F2.toInt()
+            for (i in 0 until n) c.drawText(row[i], xs[i], iconSize + (14 + 14 * li) * k, t)
         }
+        return ImageProvider(bmp)
     }
 
-    val (lo, hi) = scale
-    val top = bandY + bandH + 30 * k
-    val bottom = h - (if (lines.size > 1) 28 else 12) * k
-    val centerY = (top + bottom) / 2
-    val perDegree = (bottom - top).coerceAtLeast(1f) / maxOf(hi - lo, 4.0).toFloat()
-    val shown = lines.flatten()
-    val mid = (shown.min() + shown.max()) / 2
-    val xs = List(n) { (it + 0.5f) * col }
+    val top = 1 * k + iconSize + (if (lines.size > 1) 19 else 17) * k
+    val bottom = h - (if (lines.size > 1) 19 else 5) * k
+    val positions = lineYs(lines, top, maxOf(bottom, top), minRange)
     lines.forEachIndexed { li, values ->
-        val alpha = if (li == 0) 0xFF else 0x99
-        val ys = values.map { centerY - ((it - mid) * perDegree).toFloat() }
+        val alpha = if (li == 0) 0xFF else 0xB0
+        val ys = positions[li]
         val path = Path().apply {
             moveTo(xs[0], ys[0])
             for (i in 1 until n) {
@@ -241,7 +296,8 @@ private fun lineChart(
         p.style = Paint.Style.STROKE
         p.strokeWidth = 2.5f * k
         p.strokeCap = Paint.Cap.ROUND
-        p.shader = LinearGradient(xs.first(), 0f, xs.last() + 1f, 0f, colors.toIntArray(), FloatArray(n) { (xs[it] - xs.first()) / (xs.last() - xs.first() + 1f) }, Shader.TileMode.CLAMP)
+        p.color = colors[0]
+        if (n > 1) p.shader = LinearGradient(xs.first(), 0f, xs.last() + 1f, 0f, colors.toIntArray(), FloatArray(n) { (xs[it] - xs.first()) / (xs.last() - xs.first() + 1f) }, Shader.TileMode.CLAMP)
         c.drawPath(path, p)
         p.shader = null
         p.style = Paint.Style.FILL
@@ -281,10 +337,9 @@ class NimbusWidget : GlanceAppWidget() {
     @Composable
     fun Frame(model: WidgetModel?, daily: Boolean = false) {
         val size = LocalSize.current
-        val cur = model?.bundle?.current
         val sky = SkyBackground.bitmap(
             (size.width.value * 2).toInt().coerceAtLeast(2), (size.height.value * 2).toInt().coerceAtLeast(2), 48f,
-            cur?.condition ?: Condition.PartlyCloudy, cur?.isDay ?: true,
+            model?.condition ?: Condition.PartlyCloudy, model?.isDay ?: true,
         )
         Box(GlanceModifier.fillMaxSize().clickable(actionStartActivity<MainActivity>())) {
             Image(ImageProvider(sky), contentDescription = null, contentScale = ContentScale.FillBounds, modifier = GlanceModifier.fillMaxSize())
@@ -321,16 +376,20 @@ private fun PlaceLine(m: WidgetModel, daily: Boolean?) {
 }
 
 @Composable
-private fun HighLow(m: WidgetModel, size: Int = 13) {
+private fun HighLow(m: WidgetModel) {
     val t = m.today ?: return
-    Text("H ${m.units.temp(t.tempMax)}  L ${m.units.temp(t.tempMin)}", style = W.style(size, W.secondary), maxLines = 1)
+    Text("H ${m.units.temp(t.tempMax)}  L ${m.units.temp(t.tempMin)}", style = W.style(13, W.secondary), maxLines = 1)
 }
 
 private const val DAY_ROW = 30
 private const val LEFT_WIDTH = 124
 private const val GAP = 8
-private const val MIN_CHART = 60
-private const val LANE = 24
+private const val MIN_CHART = 74
+private const val LANE = 32
+private const val DAY_LANE = 26
+private const val GUTTER = 26
+private const val TIGHT_LANE = 30
+private const val TIGHT_CHART = 64
 
 /** The system font scale, so fixed-height rows grow with larger text instead of cutting it off. */
 private val LocalFs = compositionLocalOf { 1f }
@@ -345,8 +404,8 @@ private fun Cell(height: Int, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun MeasureIcon(res: Int, color: androidx.glance.unit.ColorProvider, size: Int = 16) {
-    Image(ImageProvider(res), contentDescription = null, colorFilter = ColorFilter.tint(color), modifier = GlanceModifier.size(size.dp))
+private fun MeasureIcon(res: Int, color: androidx.glance.unit.ColorProvider) {
+    Image(ImageProvider(res), contentDescription = null, colorFilter = ColorFilter.tint(color), modifier = GlanceModifier.size(16.dp))
 }
 
 /**
@@ -373,7 +432,7 @@ private fun CurrentColumn(
     if (wind == null && width >= 100 && left >= row) showWind = true
     val compact = width < 118 * fs
     val tempFont = when {
-        low -> 34
+        low -> 30
         temp.length >= 4 -> if (width < 100) 30 else 36
         width < 100 -> 36
         else -> tempSize
@@ -386,10 +445,8 @@ private fun CurrentColumn(
         }
         if (showCond) {
             Row(GlanceModifier.fillMaxWidth().height(26.sc(fs).dp), verticalAlignment = Alignment.CenterVertically) {
-                if (!compact) {
-                    Image(skyPill(WeatherPalette.band(m.condition, m.isDay), 22, 8), contentDescription = null, modifier = GlanceModifier.size(22.dp, 8.dp))
-                    Spacer(GlanceModifier.width(6.dp))
-                }
+                Image(icon(m.condition, m.isDay, 72), contentDescription = null, modifier = GlanceModifier.size(22.dp))
+                Spacer(GlanceModifier.width(if (compact) 3.dp else 6.dp))
                 Text(m.condition.label, style = W.style(if (compact) 12 else 13), maxLines = 1)
             }
         }
@@ -397,31 +454,31 @@ private fun CurrentColumn(
         Spacer(GlanceModifier.defaultWeight())
         if (showWind) {
             Row(GlanceModifier.fillMaxWidth().height(row.dp), verticalAlignment = Alignment.CenterVertically) {
-                MeasureIcon(R.drawable.ic_wind, W.secondary, 16)
+                MeasureIcon(R.drawable.ic_wind, W.secondary)
                 Spacer(GlanceModifier.width(3.dp))
                 Text("${UnitFormatter.arrow(m.bundle.current.windDirection)} ${m.units.wind(m.bundle.current.windSpeed)}", style = W.style(13, W.secondary), maxLines = 1)
             }
         }
         if (split) m.today?.let { t ->
             Row(GlanceModifier.fillMaxWidth().height(row.dp), verticalAlignment = Alignment.CenterVertically) {
-                MeasureIcon(R.drawable.ic_precip, W.precip, 16)
+                MeasureIcon(R.drawable.ic_precip, W.precip)
                 Spacer(GlanceModifier.width(3.dp))
                 Text(m.units.precipCompact(t.precipSum), style = W.style(13, W.precip), maxLines = 1)
             }
             Row(GlanceModifier.fillMaxWidth().height(row.dp), verticalAlignment = Alignment.CenterVertically) {
-                MeasureIcon(R.drawable.ic_rain, W.precip, 16)
+                MeasureIcon(R.drawable.ic_rain, W.precip)
                 Spacer(GlanceModifier.width(3.dp))
                 Text("${t.precipProbability}%", style = W.style(13, W.precip), maxLines = 1)
             }
         }
         if (showRain) m.today?.let { t ->
             Row(GlanceModifier.fillMaxWidth().height(row.dp), verticalAlignment = Alignment.CenterVertically) {
-                MeasureIcon(R.drawable.ic_rain, W.precip, 16)
+                MeasureIcon(R.drawable.ic_rain, W.precip)
                 Spacer(GlanceModifier.width(3.dp))
                 Text("${t.precipProbability}%", style = W.style(13, W.precip), maxLines = 1)
                 if (!compact) {
                     Spacer(GlanceModifier.width(4.dp))
-                    MeasureIcon(R.drawable.ic_precip, W.precip, 16)
+                    MeasureIcon(R.drawable.ic_precip, W.precip)
                     Spacer(GlanceModifier.width(2.dp))
                     Text(m.units.precipCompact(t.precipSum), style = W.style(13, W.precip), maxLines = 1)
                 }
@@ -430,28 +487,30 @@ private fun CurrentColumn(
     }
 }
 
-private class ChartRow(val cells: List<String>, val size: Int, val colors: List<androidx.glance.unit.ColorProvider>, val medium: Boolean = false, val icon: Int? = null)
+private class ChartRow(val cells: List<String>, val colors: List<androidx.glance.unit.ColorProvider>, val icon: Int? = null)
 
-/** Header labels, a sky band with temperature line(s), then rows of values. An icon column is added when rows carry icons. */
+/**
+ * Header labels, icons with temperature line(s), rain bars when [lane] is given, then rows of values. A left column
+ * holds the rain guide labels and the row icons.
+ */
 @Composable
 private fun Chart(
-    labels: List<String>, sky: List<Pair<Condition, Boolean>>, lines: List<List<Double>>, scale: Pair<Double, Double>, temps: List<List<Double>>,
+    labels: List<String>, icons: List<Pair<Condition, Boolean>>, lines: List<List<Double>>, temps: List<List<Double>>,
     lineLabels: List<List<String>>, rows: List<ChartRow>,
-    modifier: GlanceModifier, height: Int, widthDp: Int, palette: TempPalette,
-    lane: List<Double>? = null, laneFull: Double = 4.0,
+    modifier: GlanceModifier, height: Int, widthDp: Int, palette: TempPalette, minRange: Double,
+    lane: List<Double>? = null, laneLabels: List<String> = emptyList(), laneFull: Double = RainScale.HOUR_MAX, gutter: Int = 0, guides: Boolean = false, laneDp: Int = LANE, tightLane: Int? = null,
 ) {
     val fs = LocalFs.current
     val hourRow = hourRowFor(fs)
     val valueRow = valueRowFor(fs)
-    val laneH = if (lane != null) LANE else 0
+    val laneH = if (lane != null) tightLane ?: laneDp.sc(fs) else 0
     val chart = (height - hourRow - laneH - valueRow * rows.size).coerceAtLeast(30)
-    val iconCol = rows.any { it.icon != null }
     Row(modifier) {
-        if (iconCol) {
-            Column(GlanceModifier.width(18.dp).fillMaxHeight()) {
+        if (gutter > 0) {
+            Column(GlanceModifier.width(gutter.dp).fillMaxHeight()) {
                 Cell(hourRow) {}
                 Cell(chart) {}
-                if (lane != null) Cell(laneH) {}
+                if (lane != null) Image(guideLabels(laneFull, gutter, laneH), contentDescription = null, modifier = GlanceModifier.size(gutter.dp, laneH.dp))
                 rows.forEach { r -> Cell(valueRow) { r.icon?.let { MeasureIcon(it, W.tertiary) } } }
             }
         }
@@ -464,14 +523,14 @@ private fun Chart(
                 }
             }
             Image(
-                lineChart(sky, lines, scale, temps, lineLabels, widthDp - (if (iconCol) 18 else 0), chart, palette),
-                contentDescription = null,
+                lineChart(icons, lines, temps, lineLabels, widthDp - gutter, chart, palette, minRange),
+                contentDescription = icons.joinToString { it.first.label },
                 contentScale = ContentScale.FillBounds,
                 modifier = GlanceModifier.fillMaxWidth().height(chart.dp),
             )
             if (lane != null) {
                 Image(
-                    rainBars(lane, laneFull, widthDp - (if (iconCol) 18 else 0), laneH),
+                    rainBars(lane, laneLabels, laneFull, guides, widthDp - gutter, laneH, fs),
                     contentDescription = null,
                     contentScale = ContentScale.FillBounds,
                     modifier = GlanceModifier.fillMaxWidth().height(laneH.dp),
@@ -481,7 +540,7 @@ private fun Chart(
                 Row(GlanceModifier.fillMaxWidth().height(valueRow.dp)) {
                     r.cells.forEachIndexed { i, text ->
                         Box(GlanceModifier.defaultWeight().fillMaxHeight(), contentAlignment = Alignment.Center) {
-                            Text(text, style = W.style(r.size, r.colors[i], if (r.medium) FontWeight.Medium else FontWeight.Normal), maxLines = 1)
+                            Text(text, style = W.style(13, r.colors[i]), maxLines = 1)
                         }
                     }
                 }
@@ -490,41 +549,50 @@ private fun Chart(
     }
 }
 
-/** The next hours (the current one is on the left). With [block], rain amount bars with the amount and chance below. */
+/** The label column, only where two columns still fit beside it. */
+private fun gutterFor(chartWidth: Int) = if (chartWidth - GUTTER >= 84) GUTTER else 0
+
+private fun amount(m: WidgetModel, mm: Double) = if (mm > 0) m.units.precip(mm).substringBefore(' ') else "0"
+
+private fun minRange(m: WidgetModel) = if (m.units.system == UnitSystem.Imperial) 9.0 else 5.0
+
+/** The next hours (the current one is on the left). With [block], rain amount bars with the chance below. */
 @Composable
-private fun HourChart(m: WidgetModel, modifier: GlanceModifier, count: Int, height: Int, showWind: Boolean, block: Boolean, showPop: Boolean, widthDp: Int) {
+private fun HourChart(m: WidgetModel, modifier: GlanceModifier, count: Int, height: Int, showWind: Boolean, block: Boolean, showPop: Boolean, widthDp: Int, tightLane: Int?) {
     val hours = m.hours.drop(1).take(count)
     if (hours.isEmpty()) return
     val quiet = W.tertiary
     val rows = buildList {
-        if (block) add(ChartRow(hours.map { if (it.precipitation > 0) m.units.precip(it.precipitation).substringBefore(' ') else "0" }, 13, hours.map { if (it.precipitation > 0) W.precip else quiet }, icon = if (showWind) R.drawable.ic_precip else null))
-        if (block || showPop) add(ChartRow(hours.map { "${it.precipProbability}%" }, 13, hours.map { if (it.precipProbability >= 20) W.precip else quiet }, icon = if (showWind) R.drawable.ic_rain else null))
-        if (showWind) add(ChartRow(hours.map { "${UnitFormatter.arrow(it.windDirection)}${m.units.windValue(it.windSpeed)}" }, 13, hours.map { W.secondary }, icon = R.drawable.ic_wind))
+        if (block || showPop) add(ChartRow(hours.map { "${it.precipProbability}%" }, hours.map { if (it.precipProbability >= 20) W.precip else quiet }, icon = if (block) R.drawable.ic_rain else null))
+        if (showWind) add(ChartRow(hours.map { "${UnitFormatter.arrow(it.windDirection)}${m.units.windValue(it.windSpeed)}" }, hours.map { W.secondary }, icon = R.drawable.ic_wind))
     }
-    val shown = hours.map { m.units.tempValue(it.temperature).toDouble() }
-    val span = m.hours.drop(1).take(24).map { m.units.tempValue(it.temperature).toDouble() }
     Chart(
-        hours.map { m.time.hour(it.time) }, hours.map { it.condition to it.isDay }, listOf(shown), span.min() to span.max(), listOf(hours.map { it.temperature }),
-        listOf(hours.map { m.units.temp(it.temperature) }), rows, modifier, height, widthDp, m.palette,
+        hours.map { m.time.hour(it.time) }, hours.map { it.condition to it.isDay },
+        listOf(hours.map { m.units.tempValue(it.temperature).toDouble() }), listOf(hours.map { it.temperature }),
+        listOf(hours.map { m.units.temp(it.temperature) }), rows, modifier, height, widthDp, m.palette, minRange(m),
         lane = if (block) hours.map { it.precipitation } else null,
+        laneLabels = hours.map { amount(m, it.precipitation) },
+        gutter = if (block) gutterFor(widthDp) else 0, guides = block, tightLane = tightLane,
     )
 }
 
-/** The coming days: sky band and high and low lines with their temperatures, then rain amount bars, amount and chance. */
+/** The coming days: icons with high and low lines and their temperatures, then rain amount bars and chance. */
 @Composable
-private fun DayChart(m: WidgetModel, modifier: GlanceModifier, count: Int, height: Int, block: Boolean, showPop: Boolean, widthDp: Int) {
+private fun DayChart(m: WidgetModel, modifier: GlanceModifier, count: Int, height: Int, block: Boolean, showPop: Boolean, widthDp: Int, tightLane: Int?) {
     val days = m.days.take(count)
     if (days.isEmpty()) return
     val rows = buildList {
-        if (block) add(ChartRow(days.map { if (it.precipSum > 0) m.units.precip(it.precipSum).substringBefore(' ') else "0" }, 13, days.map { if (it.precipSum > 0) W.precip else W.tertiary }))
-        if (block || showPop) add(ChartRow(days.map { "${it.precipProbability}%" }, 13, days.map { if (it.precipProbability >= 20) W.precip else W.tertiary }))
+        if (block || showPop) add(ChartRow(days.map { "${it.precipProbability}%" }, days.map { if (it.precipProbability >= 20) W.precip else W.tertiary }))
     }
     val labels = days.mapIndexed { i, d -> if (i == 0) "Today" else m.time.weekday(d.date + 12 * 3600) }
-    Chart(labels, days.map { it.condition to true }, listOf(days.map { m.units.tempValue(it.tempMax).toDouble() }, days.map { m.units.tempValue(it.tempMin).toDouble() }),
-        m.days.take(7).let { w -> m.units.tempValue(w.minOf { it.tempMin }).toDouble() to m.units.tempValue(w.maxOf { it.tempMax }).toDouble() },
+    Chart(
+        labels, days.map { it.condition to true },
+        listOf(days.map { m.units.tempValue(it.tempMax).toDouble() }, days.map { m.units.tempValue(it.tempMin).toDouble() }),
         listOf(days.map { it.tempMax }, days.map { it.tempMin }),
-        listOf(days.map { m.units.temp(it.tempMax) }, days.map { m.units.temp(it.tempMin) }), rows, modifier, height, widthDp, m.palette,
-        lane = if (block) days.map { it.precipSum } else null, laneFull = 10.0,
+        listOf(days.map { m.units.temp(it.tempMax) }, days.map { m.units.temp(it.tempMin) }), rows, modifier, height, widthDp, m.palette, minRange(m),
+        lane = if (block) days.map { it.precipSum } else null,
+        laneLabels = days.map { amount(m, it.precipSum) },
+        laneFull = RainScale.DAY_MAX, laneDp = DAY_LANE, tightLane = tightLane,
     )
 }
 
@@ -543,16 +611,6 @@ private fun pill(widthDp: Int, heightDp: Int): ImageProvider {
     val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     val p = Paint(Paint.ANTI_ALIAS_FLAG)
     p.color = 0x40FFFFFF
-    Canvas(bmp).drawRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), h / 2f, h / 2f, p)
-    return ImageProvider(bmp)
-}
-
-private fun skyPill(color: Color, widthDp: Int, heightDp: Int): ImageProvider {
-    val w = widthDp * 3
-    val h = heightDp * 3
-    val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-    val p = Paint(Paint.ANTI_ALIAS_FLAG)
-    p.color = color.toArgb()
     Canvas(bmp).drawRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), h / 2f, h / 2f, p)
     return ImageProvider(bmp)
 }
@@ -576,7 +634,7 @@ private fun DayRows(m: WidgetModel, count: Int, wide: Boolean, width: Int) {
     val showPop = wide && width >= 250
     val showMin = wide || width >= 130
     val showDate = wide || width >= 130
-    val showPill = wide || width >= 100
+    val showIcon = wide || width >= 100
     val days = m.days.take(count)
     val lo = days.minOfOrNull { it.tempMin } ?: 0.0
     val hi = days.maxOfOrNull { it.tempMax } ?: 0.0
@@ -591,8 +649,8 @@ private fun DayRows(m: WidgetModel, count: Int, wide: Boolean, width: Int) {
                     modifier = if (showDate) GlanceModifier.width(if (wide) 70.dp else 56.dp) else GlanceModifier.defaultWeight(),
                     maxLines = 1,
                 )
-                if (showPill) Box(GlanceModifier.size(if (wide) 30.dp else 26.dp, 22.dp), contentAlignment = Alignment.CenterStart) {
-                    Image(skyPill(WeatherPalette.band(d.condition, true), 22, 8), contentDescription = d.condition.label, modifier = GlanceModifier.size(22.dp, 8.dp))
+                if (showIcon) Box(GlanceModifier.size(if (wide) 30.dp else 26.dp, 24.dp), contentAlignment = Alignment.CenterStart) {
+                    Image(icon(d.condition, true, 72), contentDescription = d.condition.label, modifier = GlanceModifier.size(24.dp))
                 }
                 if (wide) {
                     if (showPop) Text(
@@ -650,29 +708,32 @@ private fun Content(m: WidgetModel, daily: Boolean) {
     val hourRow = hourRowFor(fs)
     val valueRow = valueRowFor(fs)
     val chartWidth = width - LEFT_WIDTH - GAP
-    val fullTop = hourRow + MIN_CHART + LANE + 2 * valueRow
+    val tight = fs > 1f && inner < hourRow + MIN_CHART + LANE.sc(fs) + valueRow
+    val lane = if (tight) TIGHT_LANE else LANE.sc(fs)
+    val minChart = if (tight) TIGHT_CHART else MIN_CHART
+    val fullTop = hourRow + minChart + lane + valueRow
     val dayRows = (inner - fullTop - 14) / DAY_ROW.sc(fs)
     val withDays = dayRows >= 2
     val chartHeight = if (withDays) fullTop else inner
-    val spare = chartHeight - hourRow - MIN_CHART
-    val block = spare >= LANE + 2 * valueRow
-    val showWind = block && spare >= LANE + 3 * valueRow
-    val showPop = !block && spare >= valueRow
+    val spare = chartHeight - hourRow - minChart
+    val block = spare >= lane + valueRow
+    val showWind = block && spare >= lane + 2 * valueRow
+    val showPop = !block && chartHeight - hourRow - valueRow >= 64
     val showDays = daily && !withDays
-    val count = ((chartWidth - (if (showWind && !showDays) 18 else 0)) / 42).coerceIn(2, 6)
+    val count = ((chartWidth - (if (block && !showDays) gutterFor(chartWidth) else 0)) / 42).coerceIn(2, 6)
     val top = if (withDays) GlanceModifier.fillMaxWidth().height(fullTop.dp) else GlanceModifier.fillMaxSize()
     Column(GlanceModifier.fillMaxSize()) {
         Row(top) {
             CurrentColumn(
                 m, GlanceModifier.width(LEFT_WIDTH.dp).fillMaxHeight(), inner = chartHeight, width = LEFT_WIDTH,
                 wind = if (withDays) false else null,
-                rain = if (showPop) true else null,
-                split = block,
+                rain = if (showPop || (block && tight)) true else null,
+                split = block && !tight,
                 daily = if (withDays) null else daily,
             )
             Spacer(GlanceModifier.width(GAP.dp))
-            if (showDays) DayChart(m, GlanceModifier.defaultWeight().fillMaxHeight(), count, chartHeight, block, showPop, chartWidth)
-            else HourChart(m, GlanceModifier.defaultWeight().fillMaxHeight(), count, chartHeight, showWind, block, showPop, chartWidth)
+            if (showDays) DayChart(m, GlanceModifier.defaultWeight().fillMaxHeight(), count, chartHeight, block, showPop, chartWidth, if (tight) lane else null)
+            else HourChart(m, GlanceModifier.defaultWeight().fillMaxHeight(), count, chartHeight, showWind, block, showPop, chartWidth, if (tight) lane else null)
         }
         if (withDays) {
             Spacer(GlanceModifier.height(6.dp))

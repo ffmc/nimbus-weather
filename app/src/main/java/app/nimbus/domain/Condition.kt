@@ -16,9 +16,6 @@ enum class Condition(val label: String, val isPrecip: Boolean = false) {
     HeavySnow("Heavy snow", true),
     Thunderstorm("Thunderstorm", true);
 
-    /** Label for "Light rain"-style summaries, lower-cased for mid-sentence use. */
-    val noun: String get() = label.lowercase()
-
     companion object {
         fun fromWmo(code: Int): Condition = when (code) {
             0 -> Clear

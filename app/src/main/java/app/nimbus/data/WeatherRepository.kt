@@ -26,13 +26,13 @@ class WeatherRepository(
     private val memory = ConcurrentHashMap<String, WeatherBundle>()
     private val locks = ConcurrentHashMap<String, Mutex>()
 
-    /** Returns weather for [place], using a cached copy younger than [maxAgeSeconds] unless [force]. */
-    suspend fun weather(place: Place, force: Boolean = false, maxAgeSeconds: Long = 15 * 60): WeatherBundle {
+    /** Returns weather for [place], using a cached copy younger than 15 minutes unless [force]. */
+    suspend fun weather(place: Place, force: Boolean = false): WeatherBundle {
         val key = cacheKey(place)
         return locks.getOrPut(key) { Mutex() }.withLock {
             val now = System.currentTimeMillis() / 1000
             val cached = cached(place)
-            if (!force && cached != null && now - cached.fetchedAt < maxAgeSeconds && cached.sameSpot(place) && cached.air?.hourly?.isEmpty() != true) {
+            if (!force && cached != null && now - cached.fetchedAt < 15 * 60 && cached.sameSpot(place) && cached.air?.hourly?.isEmpty() != true) {
                 return@withLock cached.copy(place = place)
             }
             fetch(place, now).also { save(key, it) }

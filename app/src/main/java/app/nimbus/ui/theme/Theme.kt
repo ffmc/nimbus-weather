@@ -23,8 +23,6 @@ data class NimbusColors(
     val precip: Color,
     val precipSoft: Color,
     val accent: Color,
-    val cloudFill: Color,
-    val cloudShade: Color,
 )
 
 val LightNimbus = NimbusColors(
@@ -39,8 +37,6 @@ val LightNimbus = NimbusColors(
     precip = Color(0xFF3D86DA),
     precipSoft = Color(0x333D86DA),
     accent = Color(0xFFF2A93B),
-    cloudFill = Color(0xFFDCE1E8),
-    cloudShade = Color(0xFFB4BCC8),
 )
 
 val DarkNimbus = NimbusColors(
@@ -55,8 +51,6 @@ val DarkNimbus = NimbusColors(
     precip = Color(0xFF5EA2F0),
     precipSoft = Color(0x405EA2F0),
     accent = Color(0xFFFFB84D),
-    cloudFill = Color(0xFFC9D0DA),
-    cloudShade = Color(0xFF7D8694),
 )
 
 val LocalNimbusColors = staticCompositionLocalOf { DarkNimbus }

@@ -28,6 +28,8 @@ class WeatherIconPainter(private val style: Style) {
         val snow: Int,
         val bolt: Int,
         val fog: Int,
+        /** Thickness of rays, drops and fog lines; above 1 keeps them legible at small sizes. */
+        val weight: Float = 1f,
     )
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
@@ -82,7 +84,7 @@ class WeatherIconPainter(private val style: Style) {
             }
             Condition.FreezingRain, Condition.Sleet -> {
                 cloud(canvas, 0.49f + drift, 0.44f, 0.74f, style.cloud)
-                drops(canvas, 2, 1f, phase, offset = 0f)
+                drops(canvas, 2, 1f, phase)
                 flakes(canvas, 2, phase, offset = 0.5f)
             }
             Condition.Snow -> {
@@ -117,7 +119,7 @@ class WeatherIconPainter(private val style: Style) {
         fill.color = style.sun
         c.drawCircle(cx, cy, r, fill)
         stroke.color = style.sun
-        stroke.strokeWidth = r * 0.2f
+        stroke.strokeWidth = r * 0.2f * style.weight
         c.save()
         c.rotate(phase * 45f, cx, cy)
         for (i in 0 until 8) {
@@ -176,15 +178,14 @@ class WeatherIconPainter(private val style: Style) {
         n: Int,
         speed: Float,
         phase: Float,
-        offset: Float = 0f,
         xs: FloatArray? = null,
     ) {
         stroke.color = style.rain
-        stroke.strokeWidth = 0.045f
-        val positions = xs ?: FloatArray(n) { if (n == 1) 0.5f else 0.31f + 0.4f * it / (n - 1) }
+        stroke.strokeWidth = 0.045f * style.weight
+        val positions = xs ?: FloatArray(n) { 0.31f + 0.4f * it / (n - 1) }
         positions.forEachIndexed { i, x ->
             // Each drop falls from just under the cloud and fades out; staggered per drop.
-            val t = ((phase * 4 * speed + offset + i * 0.37f) % 1f)
+            val t = ((phase * 4 * speed + i * 0.37f) % 1f)
             val y = 0.68f + t * 0.2f
             val alpha = if (phase == 0f) 255 else (255 * (1f - t * t)).toInt()
             stroke.alpha = alpha
@@ -202,7 +203,7 @@ class WeatherIconPainter(private val style: Style) {
             val y = if (phase == 0f) 0.72f + ((i + offset * 2).toInt() % 2) * 0.1f else 0.68f + t * 0.24f
             val sway = if (phase == 0f) 0f else (sin(2 * PI * (t + i * 0.25f)) * 0.02f).toFloat()
             fill.alpha = if (phase == 0f) 255 else (255 * (1f - t * t)).toInt()
-            c.drawCircle(x + sway, y, 0.036f, fill)
+            c.drawCircle(x + sway, y, 0.036f * style.weight, fill)
         }
         fill.alpha = 255
     }
@@ -231,7 +232,7 @@ class WeatherIconPainter(private val style: Style) {
 
     private fun fog(c: Canvas, phase: Float) {
         stroke.color = style.fog
-        stroke.strokeWidth = 0.045f
+        stroke.strokeWidth = 0.045f * style.weight
         val shift = (sin(2 * PI * phase) * 0.03).toFloat()
         c.drawLine(0.22f + shift, 0.72f, 0.7f + shift, 0.72f, stroke)
         c.drawLine(0.32f - shift, 0.82f, 0.8f - shift, 0.82f, stroke)
@@ -249,11 +250,12 @@ class WeatherIconPainter(private val style: Style) {
             cloudBack = 0xFF96A0AE.toInt(), cloudStorm = 0xFF8B94A2.toInt(), rain = 0xFF3D86DA.toInt(),
             snow = 0xFF9DB4E0.toInt(), bolt = 0xFFF5B800.toInt(), fog = 0xFFA4AAB4.toInt(),
         )
-        /** Reads well on both light and dark widget backgrounds. */
-        val Neutral = Style(
-            sun = 0xFFF7AE2F.toInt(), moon = 0xFFB9C3D4.toInt(), cloud = 0xFFC2CAD5.toInt(),
-            cloudBack = 0xFF8E98A6.toInt(), cloudStorm = 0xFF8A93A1.toInt(), rain = 0xFF4A92E3.toInt(),
-            snow = 0xFFA9BEE8.toInt(), bolt = 0xFFF7C21C.toInt(), fog = 0xFF9AA1AC.toInt(),
+        /** High contrast for the widget's blue-grey sky gradients. */
+        val Widget = Style(
+            sun = 0xFFFFD24D.toInt(), moon = 0xFFFFF0C2.toInt(), cloud = 0xFFFFFFFF.toInt(),
+            cloudBack = 0xFFC5CFDD.toInt(), cloudStorm = 0xFFB7C0CF.toInt(), rain = 0xFFA8DCFF.toInt(),
+            snow = 0xFFFFFFFF.toInt(), bolt = 0xFFFFE14D.toInt(), fog = 0xFFE6ECF3.toInt(),
+            weight = 1.6f,
         )
     }
 }

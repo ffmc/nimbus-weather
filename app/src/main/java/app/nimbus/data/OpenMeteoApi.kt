@@ -79,12 +79,12 @@ class OpenMeteoApi(private val http: OkHttpClient, private val json: Json) {
         )
     }
 
-    suspend fun search(query: String, language: String = Locale.getDefault().language): List<Place> {
+    suspend fun search(query: String): List<Place> {
         if (query.isBlank()) return emptyList()
         val url = "https://geocoding-api.open-meteo.com/v1/search".toHttpUrl().newBuilder()
             .addQueryParameter("name", query.trim())
             .addQueryParameter("count", "12")
-            .addQueryParameter("language", language)
+            .addQueryParameter("language", Locale.getDefault().language)
             .addQueryParameter("format", "json")
             .build()
         return parseSearch(http.getString(url))
@@ -106,10 +106,10 @@ class OpenMeteoApi(private val http: OkHttpClient, private val json: Json) {
 
     private companion object {
         const val CURRENT = "temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation," +
-            "weather_code,cloud_cover,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m," +
+            "weather_code,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m," +
             "visibility,dew_point_2m,uv_index"
         const val HOURLY = "temperature_2m,apparent_temperature,precipitation_probability,precipitation," +
-            "weather_code,is_day,cloud_cover,wind_speed_10m,wind_direction_10m,uv_index,relative_humidity_2m,dew_point_2m,pressure_msl,visibility"
+            "weather_code,is_day,cloud_cover,wind_speed_10m,wind_direction_10m,uv_index,relative_humidity_2m,pressure_msl,visibility"
         const val POLLEN = "alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,olive_pollen,ragweed_pollen"
         const val DAILY = "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max," +
             "precipitation_sum,sunrise,sunset,uv_index_max,wind_speed_10m_max,wind_direction_10m_dominant"
@@ -135,7 +135,6 @@ private class ForecastDto(
         return Forecast(
             utcOffsetSeconds = utcOffsetSeconds,
             current = CurrentConditions(
-                time = c.time,
                 temperature = c.temperature ?: 0.0,
                 feelsLike = c.apparent ?: c.temperature ?: 0.0,
                 humidity = c.humidity?.toInt() ?: 0,
@@ -143,7 +142,6 @@ private class ForecastDto(
                 precipitation = c.precipitation ?: 0.0,
                 weatherCode = c.weatherCode?.toInt() ?: 0,
                 isDay = (c.isDay ?: 1.0) > 0.5,
-                cloudCover = c.cloudCover?.toInt() ?: 0,
                 pressure = c.pressure ?: 0.0,
                 windSpeed = c.windSpeed ?: 0.0,
                 windDirection = c.windDirection?.toInt() ?: 0,
@@ -168,7 +166,6 @@ private class ForecastDto(
                     uvIndex = h.uvIndex.at(i),
                     windDirection = h.windDirection.at(i).toInt(),
                     humidity = h.humidity.at(i).toInt(),
-                    dewPoint = h.dewPoint.at(i),
                     pressure = h.pressure.at(i),
                     visibility = h.visibility.at(i),
                 )
@@ -219,7 +216,6 @@ private class CurrentDto(
     @SerialName("is_day") val isDay: Double? = null,
     val precipitation: Double? = null,
     @SerialName("weather_code") val weatherCode: Double? = null,
-    @SerialName("cloud_cover") val cloudCover: Double? = null,
     @SerialName("pressure_msl") val pressure: Double? = null,
     @SerialName("wind_speed_10m") val windSpeed: Double? = null,
     @SerialName("wind_direction_10m") val windDirection: Double? = null,
@@ -249,7 +245,6 @@ private class HourlyDto(
     @SerialName("wind_direction_10m") val windDirection: List<Double?>? = null,
     @SerialName("uv_index") val uvIndex: List<Double?>? = null,
     @SerialName("relative_humidity_2m") val humidity: List<Double?>? = null,
-    @SerialName("dew_point_2m") val dewPoint: List<Double?>? = null,
     @SerialName("pressure_msl") val pressure: List<Double?>? = null,
     val visibility: List<Double?>? = null,
 )

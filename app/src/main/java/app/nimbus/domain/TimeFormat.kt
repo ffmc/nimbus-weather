@@ -25,8 +25,6 @@ class TimeFormat(utcOffsetSeconds: Int, private val is24h: Boolean, private val 
 
     fun dayOfMonth(epoch: Long): Int = at(epoch).dayOfMonth
 
-    fun dayOfYear(epoch: Long): Int = at(epoch).dayOfYear
-
     fun hourOfDay(epoch: Long): Int = at(epoch).hour
 
     /** "Today", "Tomorrow" or the weekday name, relative to [now]. */

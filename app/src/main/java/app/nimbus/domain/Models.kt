@@ -40,7 +40,6 @@ data class WeatherBundle(
 
 @Serializable
 data class CurrentConditions(
-    val time: Long,
     val temperature: Double,
     val feelsLike: Double,
     val humidity: Int,
@@ -48,7 +47,6 @@ data class CurrentConditions(
     val precipitation: Double,
     val weatherCode: Int,
     val isDay: Boolean,
-    val cloudCover: Int,
     val pressure: Double,
     val windSpeed: Double,
     val windDirection: Int,
@@ -80,7 +78,6 @@ data class HourPoint(
     val windDirection: Int = 0,
     val cloudCover: Int = 0,
     val humidity: Int = 0,
-    val dewPoint: Double = 0.0,
     val pressure: Double = 0.0,
     val visibility: Double = 0.0,
 ) {

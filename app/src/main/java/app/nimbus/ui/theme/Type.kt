@@ -27,7 +27,6 @@ private fun style(size: Int, weight: FontWeight = FontWeight.Normal, tracking: D
 
 val NimbusTypography = Typography(
     displayLarge = style(104, FontWeight.Normal, -0.04, 108),
-    displayMedium = style(56, FontWeight.Light, -0.03),
     headlineLarge = style(30, FontWeight.Medium, -0.02),
     headlineMedium = style(24, FontWeight.Medium, -0.01),
     headlineSmall = style(20, FontWeight.Medium, -0.01),

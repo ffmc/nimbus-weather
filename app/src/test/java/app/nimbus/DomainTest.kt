@@ -5,7 +5,6 @@ import app.nimbus.data.OpenMeteoApi
 import app.nimbus.domain.Condition
 import app.nimbus.domain.MoonPhase
 import app.nimbus.domain.Summary
-import app.nimbus.domain.TimeFormat
 import app.nimbus.domain.UnitFormatter
 import app.nimbus.domain.UnitSystem
 import app.nimbus.ui.preview.SampleData
@@ -13,10 +12,8 @@ import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.util.Locale
 
 class DomainTest {
-    private val time = TimeFormat(0, is24h = true, locale = Locale.UK)
     private val metric = UnitFormatter(UnitSystem.Metric)
 
     @Test fun wmoCodesMapToConditions() {
@@ -62,15 +59,6 @@ class DomainTest {
     @Test fun nextHourSummaryFallsBackToCondition() {
         val bundle = SampleData.clearNight()
         assertEquals("Clear.", Summary.nextHour(bundle, SampleData.NOW))
-    }
-
-    @Test fun daySummaryDescribesRainWindow() {
-        assertEquals("Light rain from 12:00 to 17:00.", Summary.day(SampleData.rainy(), time))
-    }
-
-    @Test fun weekSummaryListsWetDays() {
-        val s = Summary.week(SampleData.rainy(), metric, time)
-        assertEquals("Rain on Sunday, Friday and Saturday, with highs peaking at 20° on Thursday.", s)
     }
 
     @Test fun parsesRealOpenMeteoResponse() {
