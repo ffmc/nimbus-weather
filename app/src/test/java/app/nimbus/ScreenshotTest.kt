@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.dp
 import androidx.glance.GlanceId
 import androidx.glance.appwidget.ExperimentalGlanceRemoteViewsApi
@@ -214,6 +215,49 @@ class ScreenshotTest {
         shoot("daily_line_dark")
     }
 
+    private class FakeRadar : app.nimbus.data.RadarSource {
+        override suspend fun frames() = app.nimbus.data.RadarFrames("https://x", List(8) { app.nimbus.data.RadarFrame(SampleData.NOW - (7 - it) * 600L, "/f$it") }, 8)
+        override suspend fun tile(url: String): androidx.compose.ui.graphics.ImageBitmap? {
+            val b = android.graphics.Bitmap.createBitmap(256, 256, android.graphics.Bitmap.Config.ARGB_8888)
+            if (url.contains("basemaps")) {
+                b.eraseColor(0xFF1B2330.toInt())
+                val p = android.graphics.Paint().apply { color = 0xFF2C3B52.toInt(); strokeWidth = 3f }
+                val c = android.graphics.Canvas(b)
+                c.drawLine(0f, 90f, 256f, 160f, p); c.drawLine(120f, 0f, 150f, 256f, p)
+            } else {
+                val c = android.graphics.Canvas(b)
+                val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = 0xCC3C9BFF.toInt() }
+                c.drawCircle(128f, 128f, 70f, p)
+            }
+            return b.asImageBitmap()
+        }
+        override suspend fun forecastGrid(lats: List<Double>, lons: List<Double>, daily: Boolean): app.nimbus.data.ForecastGrid {
+            val frames = if (daily) 7 else 48
+            return app.nimbus.data.ForecastGrid(
+                List(frames) { SampleData.NOW + it * (if (daily) 86400L else 3600L) },
+                List(frames) { f -> FloatArray(lats.size) { i -> if ((i % 12) in (f % 6)..(f % 6 + 4) && i / 12 in 2..5) 2.5f else 0f } },
+            )
+        }
+    }
+
+    @Config(qualifiers = "w400dp-h700dp-xxhdpi")
+    @Test fun radarCard() {
+        compose.setContent {
+            NimbusTheme(true) {
+                CompositionLocalProvider(LocalFormats provides formats, app.nimbus.ui.components.LocalRadar provides FakeRadar()) {
+                    androidx.compose.foundation.layout.Box(Modifier.background(Nimbus.colors.background).padding(16.dp)) {
+                        app.nimbus.ui.components.RadarCard(SampleData.rainy(), SampleData.NOW)
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        shoot("radar_dark")
+        compose.onNodeWithText("Next hours").performClick()
+        compose.waitForIdle()
+        shoot("radar_hours_dark")
+    }
+
     private fun sheet(card: HomeCard, bundle: WeatherBundle = SampleData.rainy(), name: String = "sheet_${card.name.lowercase()}_dark") {
         compose.setContent {
             NimbusTheme(true) {
@@ -285,13 +329,13 @@ class ScreenshotTest {
     }
 
     @OptIn(ExperimentalGlanceRemoteViewsApi::class)
-    private fun widget(name: String, inner: NimbusWidget, w: Int, h: Int, dark: Boolean, palette: app.nimbus.domain.TempPalette = app.nimbus.domain.TempPalette.Current, daily: Boolean = false, fontScale: Float = 1f, bundle: WeatherBundle = SampleData.rainy(), system: UnitSystem = UnitSystem.Metric, iconSet: app.nimbus.domain.IconSet = app.nimbus.domain.IconSet.Soft) {
+    private fun widget(name: String, inner: NimbusWidget, w: Int, h: Int, dark: Boolean, palette: app.nimbus.domain.TempPalette = app.nimbus.domain.TempPalette.Current, daily: Boolean = false, fontScale: Float = 1f, bundle: WeatherBundle = SampleData.rainy(), system: UnitSystem = UnitSystem.Metric, iconSet: app.nimbus.domain.IconSet = app.nimbus.domain.IconSet.Soft, plain: Boolean = false) {
         RuntimeEnvironment.setFontScale(fontScale)
         if (dark) RuntimeEnvironment.setQualifiers("+night")
         val context = ApplicationProvider.getApplicationContext<Context>()
         val model = WidgetModel(
             bundle, SampleData.NOW + 60, UnitFormatter(system),
-            TimeFormat(bundle.utcOffsetSeconds, true, Locale.UK), palette, iconSet,
+            TimeFormat(bundle.utcOffsetSeconds, true, Locale.UK), palette, iconSet, plain, plain && !dark,
         )
         val views = runBlocking { Fixed(inner, model, daily).compose(context, size = DpSize(w.dp, h.dp)) }
         val density = context.resources.displayMetrics.density
@@ -323,6 +367,9 @@ class ScreenshotTest {
         return b.copy(hourly = b.hourly.mapIndexed { i, h -> mm.getOrNull(i - first)?.let { h.copy(precipitation = it) } ?: h })
     }
 
+    @Test fun widgetPlainDark() = widget("widget_plain_dark", NimbusWidget(), 360, 170, true, plain = true)
+    @Test fun widgetPlainLight() = widget("widget_plain_light", NimbusWidget(), 360, 170, false, plain = true)
+    @Test fun widgetPlainLightLarge() = widget("widget_plain_light_large", NimbusWidget(), 360, 380, false, plain = true)
     @Test fun widgetHeavyRainDark() = widget("widget_heavy_rain_dark", NimbusWidget(), 360, 170, true, bundle = heavyRain())
     @Test fun widgetNarrowMediumDark() = widget("widget_narrow_medium_dark", NimbusWidget(), 260, 170, true)
     @Test fun widgetOutlineDark() = widget("widget_outline_dark", NimbusWidget(), 360, 170, true, iconSet = app.nimbus.domain.IconSet.Outline)

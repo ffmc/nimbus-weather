@@ -223,7 +223,7 @@ private fun DayDetails(day: DayPoint, units: UnitFormatter, sunrise: String, sun
     }
 }
 
-private val DAY_COLUMN = 72.dp
+private val DAY_COLUMN = 84.dp
 
 /** Highs and lows as two temperature lines, one column per day, scrolling sideways. */
 @Composable

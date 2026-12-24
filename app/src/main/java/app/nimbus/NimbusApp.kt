@@ -6,6 +6,7 @@ import app.nimbus.data.AlertsApi
 import app.nimbus.data.AppJson
 import app.nimbus.data.LocationProvider
 import app.nimbus.data.OpenMeteoApi
+import app.nimbus.data.RadarApi
 import app.nimbus.data.SettingsStore
 import app.nimbus.data.WeatherRepository
 import app.nimbus.data.buildHttpClient
@@ -19,6 +20,7 @@ import kotlinx.coroutines.launch
 class AppGraph(context: Context) {
     val http = buildHttpClient()
     val api = OpenMeteoApi(http, AppJson)
+    val radar = RadarApi(http, AppJson)
     val alertsApi = AlertsApi(http, AppJson)
     val settings = SettingsStore(context)
     val location = LocationProvider(context)

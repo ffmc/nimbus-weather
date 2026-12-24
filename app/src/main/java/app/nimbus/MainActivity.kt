@@ -79,7 +79,7 @@ class MainActivity : ComponentActivity() {
             }
 
             NimbusTheme(dark) {
-                CompositionLocalProvider(LocalFormats provides formats, LocalTempPalette provides settings.tempPalette, LocalIconSet provides settings.iconSet) {
+                CompositionLocalProvider(LocalFormats provides formats, LocalTempPalette provides settings.tempPalette, LocalIconSet provides settings.iconSet, app.nimbus.ui.components.LocalRadar provides graph.radar) {
                     var screen by rememberSaveable { mutableStateOf(Screen.Home) }
                     val saved by home.saved.collectAsStateWithLifecycle()
                     val pager = rememberPagerState { 1 + saved.size }
@@ -164,7 +164,12 @@ class MainActivity : ComponentActivity() {
                                     }
                                 },
                                 onTheme = { scope.launch { graph.settings.setTheme(it) } },
-                                onWeatherBackground = { scope.launch { graph.settings.setWeatherBackground(it) } },
+                                onWeatherBackground = {
+                                    scope.launch {
+                                        graph.settings.setWeatherBackground(it)
+                                        WidgetUpdater.updateAll(context)
+                                    }
+                                },
                                 onTempPalette = { palette ->
                                     scope.launch {
                                         graph.settings.setTempPalette(palette)

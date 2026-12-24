@@ -8,6 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
 import app.nimbus.domain.IconSet
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.LinearGradient
@@ -100,6 +101,9 @@ class WidgetModel(
     val time: TimeFormat,
     val palette: TempPalette = TempPalette.Current,
     val iconSet: IconSet = IconSet.Soft,
+    /** A plain dark or light background instead of the weather sky; [light] picks which. */
+    val plain: Boolean = false,
+    val light: Boolean = false,
 ) {
     val hours: List<HourPoint> = bundle.hourly.filter { it.time + 3600 > now }
     val days: List<DayPoint> = bundle.daily.filter { it.date + 86400 > now }
@@ -130,17 +134,37 @@ object WidgetData {
             time = TimeFormat(bundle.utcOffsetSeconds, DateFormat.is24HourFormat(context)),
             palette = g.settings.current().tempPalette,
             iconSet = g.settings.current().iconSet,
+            plain = !g.settings.current().weatherBackground,
+            light = !g.settings.current().weatherBackground &&
+                (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) != Configuration.UI_MODE_NIGHT_YES,
         )
     }
 }
 
 // ---- theme ----
 
+/** Text and mark colours: white over the sky and dark backgrounds, dark ink on the light plain background. */
+private object Ink {
+    @Volatile var light = false
+
+    val main get() = if (light) 0xFF1B2433.toInt() else 0xFFFFFFFF.toInt()
+    val secondary get() = if (light) 0xFF44546A.toInt() else 0xFFDCE6F2.toInt()
+    val tertiary get() = if (light) 0xFF66778E.toInt() else 0xFFB4C2D4.toInt()
+    val precip get() = if (light) 0xFF1F6FD0.toInt() else 0xFFA8D4FF.toInt()
+    val bar get() = if (light) 0xFF2F7FE0.toInt() else 0xFF6FB4FF.toInt()
+    val faint get() = if (light) 0x1F000000 else 0x33FFFFFF
+    val guide get() = if (light) 0x55000000 else 0x55FFFFFF
+    val shadow get() = if (light) 0x00000000 else 0x73000000
+    val barText get() = if (light) 0xFF1B2433.toInt() else 0xE6FFFFFF.toInt()
+}
+
+private fun provider(argb: Int) = ColorProvider(Color(argb), Color(argb))
+
 private object W {
-    val text = ColorProvider(Color(0xFFFFFFFF), Color(0xFFFFFFFF))
-    val secondary = ColorProvider(Color(0xFFDCE6F2), Color(0xFFDCE6F2))
-    val tertiary = ColorProvider(Color(0xFFB4C2D4), Color(0xFFB4C2D4))
-    val precip = ColorProvider(Color(0xFFA8D4FF), Color(0xFFA8D4FF))
+    val text get() = provider(Ink.main)
+    val secondary get() = provider(Ink.secondary)
+    val tertiary get() = provider(Ink.tertiary)
+    val precip get() = provider(Ink.precip)
 
     fun style(size: Int, color: androidx.glance.unit.ColorProvider = text, weight: FontWeight = FontWeight.Normal) =
         TextStyle(
@@ -151,7 +175,8 @@ private object W {
         )
 }
 
-private fun painter(set: IconSet) = WeatherIconPainter(WeatherIconPainter.style(set, WeatherIconPainter.Surface.Widget))
+private fun painter(set: IconSet) =
+    WeatherIconPainter(WeatherIconPainter.style(set, if (Ink.light) WeatherIconPainter.Surface.Light else WeatherIconPainter.Surface.Widget))
 
 private fun icon(condition: Condition, isDay: Boolean, px: Int, set: IconSet = IconSet.Soft): ImageProvider =
     ImageProvider(painter(set).bitmap(px, condition, isDay))
@@ -191,7 +216,7 @@ private fun rainBars(mm: List<Double>, labels: List<String>, full: Double, guide
     val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     val c = Canvas(bmp)
     val p = Paint(Paint.ANTI_ALIAS_FLAG)
-    p.color = 0x55FFFFFF
+    p.color = Ink.guide
     c.drawRect(0f, h - 1f * k, w.toFloat(), h.toFloat(), p)
     val col = w.toFloat() / mm.size
     val bw = minOf(36 * k, col - 4 * k)
@@ -199,7 +224,7 @@ private fun rainBars(mm: List<Double>, labels: List<String>, full: Double, guide
         textSize = 11 * k * fontScale
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-        setShadowLayer(2 * k, 0f, 0f, 0x73000000)
+        setShadowLayer(2 * k, 0f, 0f, Ink.shadow)
     }
     if (guides) {
         listOf(Intensity.MODERATE, Intensity.HEAVY).forEach { v ->
@@ -218,10 +243,10 @@ private fun rainBars(mm: List<Double>, labels: List<String>, full: Double, guide
         val x = (i + 0.5f) * col
         if (v > 0) {
             val top = h - RainScale.barHeight(v, full, barArea(h, k), k)
-            p.color = 0xFF6FB4FF.toInt()
+            p.color = Ink.bar
             c.drawRoundRect(RectF(x - bw / 2, top, x + bw / 2, h.toFloat()), minOf(3 * k, (h - top) / 2), minOf(3 * k, (h - top) / 2), p)
         }
-        text.color = if (v > 0) 0xE6FFFFFF.toInt() else 0xFFB4C2D4.toInt()
+        text.color = if (v > 0) Ink.barText else Ink.tertiary
         c.drawText(labels[i], x, h - 4 * k, text)
     }
     return ImageProvider(bmp)
@@ -235,7 +260,7 @@ private fun guideLabels(full: Double, widthDp: Int, heightDp: Int): ImageProvide
     val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     val c = Canvas(bmp)
     val t = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFFDCE6F2.toInt()
+        color = Ink.secondary
         textSize = 9 * k
         textAlign = Paint.Align.RIGHT
     }
@@ -279,7 +304,7 @@ private fun lineChart(
         t.textAlign = Paint.Align.CENTER
         t.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         labels.forEachIndexed { li, row ->
-            t.color = if (li == 0) 0xFFFFFFFF.toInt() else 0xFFDCE6F2.toInt()
+            t.color = if (li == 0) Ink.main else Ink.secondary
             val gap = if (heightDp >= 52) 19 else 14
             for (i in 0 until n) c.drawText(row[i], xs[i], iconSize + (gap + 14 * li) * k, t)
         }
@@ -300,7 +325,7 @@ private fun lineChart(
         val bottom = h - 19 * k
         val bw = 7 * k
         for (i in 0 until n) {
-            p.color = 0x33FFFFFF
+            p.color = Ink.faint
             c.drawRoundRect(RectF(xs[i] - bw / 2, top, xs[i] + bw / 2, bottom), bw / 2, bw / 2, p)
             val (y0, y1) = rangeSpan(lows[i], highs[i], lo, hi, top, bottom, bw)
             p.color = 0xFF000000.toInt() // opaque, so the gradient isn't faded by the track's alpha
@@ -318,9 +343,9 @@ private fun lineChart(
                 p.color = 0xFFFFFFFF.toInt()
                 c.drawCircle(xs[i], y, bw * 0.35f, p)
             }
-            t.color = 0xFFFFFFFF.toInt()
+            t.color = Ink.main
             c.drawText(labels[0][i], xs[i], highBase, t)
-            t.color = 0xFFDCE6F2.toInt()
+            t.color = Ink.secondary
             c.drawText(labels[1][i], xs[i], h - 3 * k, t)
         }
         return ImageProvider(bmp)
@@ -352,7 +377,7 @@ private fun lineChart(
     p.xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
     for (i in 0 until n) c.drawCircle(xs[i], ys[i], 5f * k, p)
     p.xfermode = null
-    t.color = 0xFFFFFFFF.toInt()
+    t.color = Ink.main
     for (i in 0 until n) {
         p.color = colors[i]
         c.drawCircle(xs[i], ys[i], 3f * k, p)
@@ -385,10 +410,11 @@ class NimbusWidget : GlanceAppWidget() {
     @Composable
     fun Frame(model: WidgetModel?, daily: Boolean = false) {
         val size = LocalSize.current
-        val sky = SkyBackground.bitmap(
-            (size.width.value * 2).toInt().coerceAtLeast(2), (size.height.value * 2).toInt().coerceAtLeast(2), 48f,
-            model?.condition ?: Condition.PartlyCloudy, model?.isDay ?: true,
-        )
+        Ink.light = model?.plain == true && model.light
+        val w = (size.width.value * 2).toInt().coerceAtLeast(2)
+        val h = (size.height.value * 2).toInt().coerceAtLeast(2)
+        val sky = if (model?.plain == true) SkyBackground.plain(w, h, 48f, model.light)
+        else SkyBackground.bitmap(w, h, 48f, model?.condition ?: Condition.PartlyCloudy, model?.isDay ?: true)
         Box(GlanceModifier.fillMaxSize().clickable(actionStartActivity<MainActivity>())) {
             Image(ImageProvider(sky), contentDescription = null, contentScale = ContentScale.FillBounds, modifier = GlanceModifier.fillMaxSize())
             Box(GlanceModifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 14.dp)) {
@@ -682,11 +708,11 @@ private fun pill(widthDp: Int, heightDp: Int, at: Float): ImageProvider {
     val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     val c = Canvas(bmp)
     val p = Paint(Paint.ANTI_ALIAS_FLAG)
-    p.color = 0x30FFFFFF
+    p.color = if (Ink.light) 0x14000000 else 0x30FFFFFF
     c.drawRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), h / 2f, h / 2f, p)
     val inset = 2f * k
     val slot = (w - 2 * inset) / 2
-    p.color = 0x99FFFFFF.toInt()
+    p.color = if (Ink.light) 0x26000000 else 0x99FFFFFF.toInt()
     val x = inset + slot * at
     c.drawRoundRect(RectF(x, inset, x + slot, h - inset), (h - 2 * inset) / 2, (h - 2 * inset) / 2, p)
     return ImageProvider(bmp)
@@ -694,8 +720,8 @@ private fun pill(widthDp: Int, heightDp: Int, at: Float): ImageProvider {
 
 private const val PILL_W = 40
 private const val PILL_H = 20
-private val UNSELECTED_ICON = ColorProvider(Color(0xE6FFFFFF), Color(0xE6FFFFFF))
-private val SELECTED_ICON = ColorProvider(Color(0xFF33415C), Color(0xFF33415C))
+private val unselectedIcon: androidx.glance.unit.ColorProvider get() = if (Ink.light) W.secondary else provider(0xE6FFFFFF.toInt())
+private val selectedIcon: androidx.glance.unit.ColorProvider get() = if (Ink.light) W.text else provider(0xFF33415C.toInt())
 
 /** Hours and days icons in one pill; the selected one sits on the highlight. Any tap on it switches. */
 @Composable
@@ -711,7 +737,7 @@ private fun ViewToggle(daily: Boolean) {
                     Image(
                         ImageProvider(icon),
                         contentDescription = if (selected) "$label, selected" else "Show ${label.lowercase()}",
-                        colorFilter = ColorFilter.tint(if (selected) SELECTED_ICON else UNSELECTED_ICON),
+                        colorFilter = ColorFilter.tint(if (selected) selectedIcon else unselectedIcon),
                         modifier = GlanceModifier.size(12.dp),
                     )
                 }

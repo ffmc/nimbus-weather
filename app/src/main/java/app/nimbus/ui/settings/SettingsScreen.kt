@@ -120,7 +120,7 @@ fun SettingsScreen(
                         Segmented(listOf("Weather" to true, "Light / dark" to false), settings.weatherBackground, onWeatherBackground)
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            "Weather tints the top of the home screen to match the sky. Light / dark keeps it a plain colour.",
+                            "Weather matches the sky on the home screen and widgets. Light / dark keeps them a plain colour that follows the phone's dark mode.",
                             style = MaterialTheme.typography.bodySmall, color = c.textSecondary,
                         )
                     }
@@ -264,7 +264,8 @@ fun SettingsScreen(
                         Spacer(Modifier.height(8.dp))
                         Text(
                             "Forecasts, air quality and city search by Open-Meteo.com (CC BY 4.0). " +
-                                "Alerts by MeteoAlarm (EUMETNET) and the US National Weather Service.",
+                                "Alerts by MeteoAlarm (EUMETNET) and the US National Weather Service. " +
+                                "Radar by RainViewer. Map © OpenStreetMap contributors © CARTO.",
                             style = MaterialTheme.typography.bodySmall, color = c.textSecondary,
                         )
                     }
