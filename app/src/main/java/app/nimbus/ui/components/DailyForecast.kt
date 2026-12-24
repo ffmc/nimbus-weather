@@ -7,6 +7,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import app.nimbus.domain.lineYs
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.drawText
@@ -225,6 +229,9 @@ private fun DayDetails(day: DayPoint, units: UnitFormatter, sunrise: String, sun
 
 private val DAY_COLUMN = 84.dp
 
+/** Called with true while a finger is on a sideways-scrolling chart, so the home pager does not also take the swipe. */
+val LocalPagerLock = androidx.compose.runtime.compositionLocalOf<(Boolean) -> Unit> { {} }
+
 /** Highs and lows as two temperature lines, one column per day, scrolling sideways. */
 @Composable
 private fun DayLines(days: List<DayPoint>, currentTemp: Double, now: Long, time: app.nimbus.domain.TimeFormat) {
@@ -245,7 +252,23 @@ private fun DayLines(days: List<DayPoint>, currentTemp: Double, now: Long, time:
     val highs = days.map { units.tempValue(it.tempMax).toDouble() }
     val lows = days.map { units.tempValue(it.tempMin).toDouble() }
     val minRange = if (units.system == app.nimbus.domain.UnitSystem.Imperial) 9.0 else 5.0
-    Box(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
+    val lock = LocalPagerLock.current
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { lock(false) } }
+    Box(
+        Modifier
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    lock(true)
+                    do {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                    } while (event.changes.any { it.pressed })
+                    lock(false)
+                }
+            }
+            .horizontalScroll(rememberScrollState())
+            .padding(bottom = 12.dp),
+    ) {
         Canvas(Modifier.width(column * days.size + 12.dp).height(height)) {
             val col = column.toPx()
             translate(left = 6.dp.toPx()) {

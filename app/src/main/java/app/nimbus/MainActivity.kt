@@ -79,7 +79,7 @@ class MainActivity : ComponentActivity() {
             }
 
             NimbusTheme(dark) {
-                CompositionLocalProvider(LocalFormats provides formats, LocalTempPalette provides settings.tempPalette, LocalIconSet provides settings.iconSet, app.nimbus.ui.components.LocalRadar provides graph.radar) {
+                CompositionLocalProvider(LocalFormats provides formats, LocalTempPalette provides settings.tempPalette, LocalIconSet provides settings.iconSet) {
                     var screen by rememberSaveable { mutableStateOf(Screen.Home) }
                     val saved by home.saved.collectAsStateWithLifecycle()
                     val pager = rememberPagerState { 1 + saved.size }

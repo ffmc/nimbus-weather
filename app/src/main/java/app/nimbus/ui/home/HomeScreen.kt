@@ -102,7 +102,9 @@ fun HomeScreen(
         onLocations = onOpenLocations,
         onSettings = onOpenSettings,
     ) {
-        HorizontalPager(pagerState, Modifier.fillMaxSize(), beyondViewportPageCount = 1, key = { i -> placeAt(i)?.id ?: "page-$i" }) { i ->
+        val pagerLocked = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+        androidx.compose.runtime.CompositionLocalProvider(app.nimbus.ui.components.LocalPagerLock provides { pagerLocked.value = it }) {
+        HorizontalPager(pagerState, Modifier.fillMaxSize(), userScrollEnabled = !pagerLocked.value, beyondViewportPageCount = 1, key = { i -> placeAt(i)?.id ?: "page-$i" }) { i ->
             val place = placeAt(i)
             if (i == 0 && place == null) {
                 CurrentLocationPlaceholder(current, onRequestPermission, onOpenLocations, onRetry = { vm.refresh(null) })
@@ -135,6 +137,7 @@ fun HomeScreen(
                     else -> Loading()
                 }
             }
+        }
         }
     }
 }

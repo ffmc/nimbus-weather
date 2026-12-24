@@ -69,7 +69,6 @@ import app.nimbus.ui.components.HiddenChip
 import app.nimbus.ui.components.HourlyCard
 import app.nimbus.ui.components.LocalFormats
 import app.nimbus.ui.components.NextHourCard
-import app.nimbus.ui.components.RadarCard
 import app.nimbus.ui.components.hasSheet
 import app.nimbus.ui.components.hasTile
 import app.nimbus.ui.icons.WeatherIcon
@@ -248,7 +247,6 @@ fun WeatherPage(
                             HomeCard.NextHour -> NextHourCard(bundle, now, onDismiss = { onDismissAlerts(listOf(nextHourKey)) })
                             HomeCard.Hourly -> HourlyCard(bundle, now)
                             HomeCard.Daily -> DailyCard(bundle, now, tenDays, onTenDays)
-                            HomeCard.Radar -> RadarCard(bundle, now)
                             else -> DetailTile(card, bundle, now, Modifier.fillMaxWidth())
                         }
                         if (hasSheet(card, bundle, now)) {

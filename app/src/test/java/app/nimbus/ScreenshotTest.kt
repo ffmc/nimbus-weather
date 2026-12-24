@@ -19,7 +19,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.dp
 import androidx.glance.GlanceId
 import androidx.glance.appwidget.ExperimentalGlanceRemoteViewsApi
@@ -213,49 +212,6 @@ class ScreenshotTest {
         compose.onNodeWithContentDescription("Switch between list and line view").performClick()
         compose.waitForIdle()
         shoot("daily_line_dark")
-    }
-
-    private class FakeRadar : app.nimbus.data.RadarSource {
-        override suspend fun frames() = app.nimbus.data.RadarFrames("https://x", List(8) { app.nimbus.data.RadarFrame(SampleData.NOW - (7 - it) * 600L, "/f$it") }, 8)
-        override suspend fun tile(url: String): androidx.compose.ui.graphics.ImageBitmap? {
-            val b = android.graphics.Bitmap.createBitmap(256, 256, android.graphics.Bitmap.Config.ARGB_8888)
-            if (url.contains("basemaps")) {
-                b.eraseColor(0xFF1B2330.toInt())
-                val p = android.graphics.Paint().apply { color = 0xFF2C3B52.toInt(); strokeWidth = 3f }
-                val c = android.graphics.Canvas(b)
-                c.drawLine(0f, 90f, 256f, 160f, p); c.drawLine(120f, 0f, 150f, 256f, p)
-            } else {
-                val c = android.graphics.Canvas(b)
-                val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = 0xCC3C9BFF.toInt() }
-                c.drawCircle(128f, 128f, 70f, p)
-            }
-            return b.asImageBitmap()
-        }
-        override suspend fun forecastGrid(lats: List<Double>, lons: List<Double>, daily: Boolean): app.nimbus.data.ForecastGrid {
-            val frames = if (daily) 7 else 48
-            return app.nimbus.data.ForecastGrid(
-                List(frames) { SampleData.NOW + it * (if (daily) 86400L else 3600L) },
-                List(frames) { f -> FloatArray(lats.size) { i -> if ((i % 12) in (f % 6)..(f % 6 + 4) && i / 12 in 2..5) 2.5f else 0f } },
-            )
-        }
-    }
-
-    @Config(qualifiers = "w400dp-h700dp-xxhdpi")
-    @Test fun radarCard() {
-        compose.setContent {
-            NimbusTheme(true) {
-                CompositionLocalProvider(LocalFormats provides formats, app.nimbus.ui.components.LocalRadar provides FakeRadar()) {
-                    androidx.compose.foundation.layout.Box(Modifier.background(Nimbus.colors.background).padding(16.dp)) {
-                        app.nimbus.ui.components.RadarCard(SampleData.rainy(), SampleData.NOW)
-                    }
-                }
-            }
-        }
-        compose.waitForIdle()
-        shoot("radar_dark")
-        compose.onNodeWithText("Next hours").performClick()
-        compose.waitForIdle()
-        shoot("radar_hours_dark")
     }
 
     private fun sheet(card: HomeCard, bundle: WeatherBundle = SampleData.rainy(), name: String = "sheet_${card.name.lowercase()}_dark") {

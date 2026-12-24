@@ -264,8 +264,7 @@ fun SettingsScreen(
                         Spacer(Modifier.height(8.dp))
                         Text(
                             "Forecasts, air quality and city search by Open-Meteo.com (CC BY 4.0). " +
-                                "Alerts by MeteoAlarm (EUMETNET) and the US National Weather Service. " +
-                                "Radar by RainViewer. Map © OpenStreetMap contributors © CARTO.",
+                                "Alerts by MeteoAlarm (EUMETNET) and the US National Weather Service.",
                             style = MaterialTheme.typography.bodySmall, color = c.textSecondary,
                         )
                     }

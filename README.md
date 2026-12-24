@@ -18,7 +18,6 @@ A free, open-source Android weather app with Home Screen widgets and a minute-by
 - **Next 24 hours:** weather icons, temperature curve, rain amount bars, chance of rain and wind for each hour.
 - **Next 5 or 10 days** as a list with temperature range bars, or as a scrollable line chart of highs and lows (switch with the pill in the card's corner).
 - **Severe weather alerts** (US via the National Weather Service, Europe via MeteoAlarm), with optional notifications.
-- **Radar** under the daily forecast: recent rain radar, or play the forecast through the next 48 hours or 7 days on a map centred on the place.
 - **Detail cards** for wind, humidity, UV index, air quality, pollen, feels like, precipitation, pressure, visibility, sun and moon. Tap a card for a chart and more numbers.
 - **Dark and light mode** that follow the phone, or force either in Settings. The home screen and widgets can use a background that matches the weather, or a plain light/dark one.
 - **Choose the forecast model:** Best match (default), ECMWF, NOAA GFS, DWD ICON, Météo-France, UK Met Office or Canada GEM, all served by Open-Meteo. Handy when models disagree about your area.
@@ -27,7 +26,6 @@ A free, open-source Android weather app with Home Screen widgets and a minute-by
 <p>
   <img src="docs/screenshots/home_scrolled_dark.png" width="240" alt="Daily forecast and detail cards">
   <img src="docs/screenshots/daily_line_dark.png" width="240" alt="Daily forecast as a line chart">
-  <img src="docs/screenshots/radar_hours_dark.png" width="240" alt="Radar card playing the forecast">
   <img src="docs/screenshots/sheet_precipitation_dark.png" width="240" alt="Precipitation details">
   <img src="docs/screenshots/sheet_sun_dark.png" width="240" alt="Sun details">
 </p>
@@ -76,16 +74,16 @@ The APK is signed with a debug key, so it is not on the Play Store and cannot be
 
 ## Privacy
 
-Nimbus has no account, analytics or ads. Forecasts and city searches go to [Open-Meteo](https://open-meteo.com) (no API key), alerts to the National Weather Service or MeteoAlarm, and the radar card loads map tiles from CARTO and radar images from RainViewer. Those requests contain the coordinates of the place you are looking at, and your search text when you search for a city. Saved cities and settings stay on the phone.
+Nimbus has no account, analytics or ads. Forecasts and city searches go to [Open-Meteo](https://open-meteo.com) (no API key) and alerts to the National Weather Service or MeteoAlarm. Those requests contain the coordinates of the place you are looking at, and your search text when you search for a city. Saved cities and settings stay on the phone.
 
 ## Data sources
 
 - Forecast, air quality, pollen and city search: [Open-Meteo](https://open-meteo.com)
-- Radar images: [RainViewer](https://www.rainviewer.com). Map tiles: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, © [CARTO](https://carto.com/attributions)
 - Alerts: [NWS](https://www.weather.gov) (US), [MeteoAlarm](https://meteoalarm.org) (Europe)
 
 ## Known limitations
 
+- There is no radar map.
 - Alerts exist only for the US and MeteoAlarm countries. MeteoAlarm warnings are matched to a place by region name, so a nearby region's warning can be missed or included.
 - Widgets use the last location from when the app was opened and do not request background location. They always show that place, not a chosen city.
 - Tested through unit tests and rendered screenshots; the on-device behaviour (permission flow, widget refresh, notifications) has had limited testing.
