@@ -69,6 +69,7 @@ fun HomeScreen(
     onRequestPermission: () -> Unit,
     cardOrder: List<HomeCard>,
     tenDays: Boolean,
+    weatherBackground: Boolean,
     onTenDays: (Boolean) -> Unit,
     onCardOrder: (List<HomeCard>) -> Unit,
     hiddenCards: Set<HomeCard>,
@@ -87,7 +88,7 @@ fun HomeScreen(
 
     val visible = placeAt(pagerState.currentPage)
     val visibleBundle = visible?.let { pages[it.id]?.bundle }
-    val skyColors = visibleBundle?.let { WeatherPalette.appSky(it.current.condition, it.current.isDay, c.isDark) } ?: (c.background to c.background)
+    val skyColors = visibleBundle?.takeIf { weatherBackground }?.let { WeatherPalette.appSky(it.current.condition, it.current.isDay, c.isDark) } ?: (c.background to c.background)
     val skyFrom by animateColorAsState(skyColors.first, animationSpec = tween(700), label = "skyFrom")
     val skyTo by animateColorAsState(skyColors.second, animationSpec = tween(700), label = "skyTo")
 

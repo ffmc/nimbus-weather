@@ -128,6 +128,7 @@ class MainActivity : ComponentActivity() {
                                 onOpenSettings = { screen = Screen.Settings },
                                 cardOrder = settings.cardOrder,
                                 tenDays = settings.tenDays,
+                                weatherBackground = settings.weatherBackground,
                                 onTenDays = { scope.launch { graph.settings.setTenDays(it) } },
                                 onCardOrder = { scope.launch { graph.settings.setCardOrder(it) } },
                                 hiddenCards = settings.hiddenCards,
@@ -163,6 +164,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 },
                                 onTheme = { scope.launch { graph.settings.setTheme(it) } },
+                                onWeatherBackground = { scope.launch { graph.settings.setWeatherBackground(it) } },
                                 onTempPalette = { palette ->
                                     scope.launch {
                                         graph.settings.setTempPalette(palette)

@@ -88,6 +88,7 @@ fun SettingsScreen(
     onAlerts: (Boolean) -> Unit,
     onIconSet: (IconSet) -> Unit = {},
     onForecastModel: (ForecastModel) -> Unit = {},
+    onWeatherBackground: (Boolean) -> Unit = {},
 ) {
     val c = Nimbus.colors
     var page by rememberSaveable { mutableStateOf<Page?>(null) }
@@ -114,6 +115,14 @@ fun SettingsScreen(
                         )
                         Spacer(Modifier.height(8.dp))
                         Text("System follows your phone's dark mode setting.", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                    }
+                    Group("Home background") {
+                        Segmented(listOf("Weather" to true, "Light / dark" to false), settings.weatherBackground, onWeatherBackground)
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "Weather tints the top of the home screen to match the sky. Light / dark keeps it a plain colour.",
+                            style = MaterialTheme.typography.bodySmall, color = c.textSecondary,
+                        )
                     }
                     Group("Temperature colours") {
                         TempPalette.entries.forEach { palette ->
@@ -298,7 +307,7 @@ private fun Menu(settings: Settings, onOpen: (Page) -> Unit) {
 
 /** The current choice on each page, shown under its menu row. */
 private fun summary(page: Page, s: Settings): String = when (page) {
-    Page.Appearance -> "${s.theme.name} theme, ${s.iconSet.label} icons"
+    Page.Appearance -> "${s.theme.name} theme, ${if (s.weatherBackground) "weather" else "plain"} background"
     Page.HomeScreen -> "${s.cardOrder.count { it !in s.hiddenCards }} of ${s.cardOrder.size} cards shown"
     Page.Units -> if (s.units == UnitSystem.Metric) "°C, km/h, mm" else "°F, mph, in"
     Page.Forecast -> s.forecastModel.label
