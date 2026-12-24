@@ -36,7 +36,7 @@ import kotlin.math.ln
 /** Maps mm/h onto 0..1 with a log curve so light rain is visible but heavy rain still fits. */
 private fun level(mmPerHour: Double): Float = (ln(1 + mmPerHour) / ln(1 + 16.0)).toFloat().coerceIn(0f, 1f)
 
-/** Dark Sky–style minute-by-minute precipitation for the next hour. */
+/** Minute-by-minute precipitation for the next hour. */
 @Composable
 fun NextHourCard(bundle: WeatherBundle, now: Long, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
     val series = remember(bundle.fetchedAt, now / 60) { Summary.minuteSeries(bundle.minutely, now) }

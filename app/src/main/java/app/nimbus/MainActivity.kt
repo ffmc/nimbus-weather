@@ -175,6 +175,12 @@ class MainActivity : ComponentActivity() {
                                         WidgetUpdater.updateAll(context)
                                     }
                                 },
+                                onForecastModel = { model ->
+                                    scope.launch {
+                                        graph.settings.setForecastModel(model)
+                                        WidgetUpdater.updateAll(context)
+                                    }
+                                },
                                 onCardOrder = { scope.launch { graph.settings.setCardOrder(it) } },
                                 onCardHidden = { card, hidden -> scope.launch { graph.settings.setCardHidden(card, hidden) } },
                                 onRefresh = { minutes ->

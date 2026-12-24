@@ -1,6 +1,8 @@
 # Nimbus
 
-A free, open-source Android weather app with Home Screen widgets, inspired by the discontinued Dark Sky. No account, no ads, no API key.
+Made in Porto by Francisco Cardoso.
+
+A free, open-source Android weather app with Home Screen widgets and a minute-by-minute rain forecast. No account, no ads, no API key.
 
 <p>
   <img src="docs/screenshots/home_rainy_dark.png" width="240" alt="Home screen, dark">
@@ -12,16 +14,18 @@ A free, open-source Android weather app with Home Screen widgets, inspired by th
 
 - **Current weather** for your location, with a one-line summary ("Overcast. 3° warmer than yesterday") and a background that changes with the conditions and time of day.
 - **Saved cities.** Search for any city, save it, and swipe between places on the main screen. Reorder them by holding the handle and dragging, remove them by swiping.
-- **Next hour:** a Dark Sky style graph of rain over the next 60 minutes.
+- **Next hour:** a graph of rain over the next 60 minutes.
 - **Next 24 hours:** weather icons, temperature curve, rain amount bars, chance of rain and wind for each hour.
-- **Next 5 or 10 days** with temperature range bars.
+- **Next 5 or 10 days** as a list with temperature range bars, or as a scrollable line chart of highs and lows (switch with the pill in the card's corner).
 - **Severe weather alerts** (US via the National Weather Service, Europe via MeteoAlarm), with optional notifications.
 - **Detail cards** for wind, humidity, UV index, air quality, pollen, feels like, precipitation, pressure, visibility, sun and moon. Tap a card for a chart and more numbers.
 - **Dark and light mode** that follow the phone, or force either in Settings.
+- **Choose the forecast model:** Best match (default), ECMWF, NOAA GFS, DWD ICON, Météo-France, UK Met Office or Canada GEM, all served by Open-Meteo. Handy when models disagree about your area.
 - **Customisable:** four icon styles, several temperature colour palettes, metric or imperial units, and you can hide or reorder the home screen cards.
 
 <p>
   <img src="docs/screenshots/home_scrolled_dark.png" width="240" alt="Daily forecast and detail cards">
+  <img src="docs/screenshots/daily_line_dark.png" width="240" alt="Daily forecast as a line chart">
   <img src="docs/screenshots/sheet_precipitation_dark.png" width="240" alt="Precipitation details">
   <img src="docs/screenshots/sheet_sun_dark.png" width="240" alt="Sun details">
 </p>
@@ -34,7 +38,7 @@ A free, open-source Android weather app with Home Screen widgets, inspired by th
 
 ## Widgets
 
-One resizable widget: the layout adapts to its size, from a small 2x2 square to a large 4x4 with the daily forecast. On wider sizes, the toggle button in the corner switches between hours and days. Widgets refresh every 30 minutes by default (30 min, 1 hour or 2 hours in Settings), and tapping one opens the app.
+One resizable widget: the layout adapts to its size, from a small 2x2 square to a large 4x4 with the daily forecast. On wider sizes, the hours/days pill in the corner switches between the two; tap it once. Widgets refresh every 30 minutes by default (30 min, 1 hour or 2 hours in Settings), and tapping one opens the app.
 
 Widgets show your current location (the last one the app saw), or your first saved city if location is off.
 
@@ -104,3 +108,7 @@ Kotlin, Jetpack Compose and Glance, with hand-written dependency injection (no H
 - `ui/` Compose screens (home pager, locations, settings) and components; charts are drawn on Canvas
 - `ui/icons/WeatherIconPainter.kt` the weather icons, drawn once and shared by the app (animated) and the widgets (bitmaps)
 - `widget/` Glance widget, WorkManager refresh and alert notifications
+
+## License
+
+Copyright (c) 2026 Francisco Cardoso. All rights reserved. See [LICENSE](LICENSE). You are welcome to install and use the app, but the code may not be copied, modified or redistributed without permission.

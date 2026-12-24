@@ -4,6 +4,7 @@ import app.nimbus.domain.AirHour
 import app.nimbus.domain.AirQuality
 import app.nimbus.domain.CurrentConditions
 import app.nimbus.domain.DayPoint
+import app.nimbus.domain.ForecastModel
 import app.nimbus.domain.HourPoint
 import app.nimbus.domain.MinutePoint
 import app.nimbus.domain.Place
@@ -27,8 +28,9 @@ data class Forecast(
 
 class OpenMeteoApi(private val http: OkHttpClient, private val json: Json) {
 
-    suspend fun forecast(lat: Double, lon: Double): Forecast {
+    suspend fun forecast(lat: Double, lon: Double, model: ForecastModel = ForecastModel.Best): Forecast {
         val url = "https://api.open-meteo.com/v1/forecast".toHttpUrl().newBuilder()
+            .apply { model.apiId?.let { addQueryParameter("models", it) } }
             .addQueryParameter("latitude", "%.4f".format(Locale.US, lat))
             .addQueryParameter("longitude", "%.4f".format(Locale.US, lon))
             .addQueryParameter("timezone", "auto")
@@ -152,7 +154,8 @@ private class ForecastDto(
             minutely = m?.time.orEmpty().mapIndexed { i, t ->
                 MinutePoint(t, m?.precipitation?.getOrNull(i) ?: 0.0)
             },
-            hourly = h?.time.orEmpty().mapIndexed { i, t ->
+            // A shorter-range model returns nulls past its horizon; drop those hours and days.
+            hourly = h?.time.orEmpty().withIndex().filter { (i, _) -> h!!.temperature.at(i, Double.NaN).isFinite() }.map { (i, t) ->
                 HourPoint(
                     time = t,
                     temperature = h!!.temperature.at(i),
@@ -186,7 +189,7 @@ private class ForecastDto(
             },
             yesterdayTemp = h?.time.orEmpty().indexOf(hourStart - 86_400).takeIf { it >= 0 }?.let { h!!.temperature?.getOrNull(it) },
 
-            daily = d?.time.orEmpty().mapIndexed { i, t ->
+            daily = d?.time.orEmpty().withIndex().filter { (i, _) -> d!!.tempMax.at(i, Double.NaN).isFinite() }.map { (i, t) ->
                 DayPoint(
                     date = t,
                     weatherCode = d!!.weatherCode.at(i).toInt(),

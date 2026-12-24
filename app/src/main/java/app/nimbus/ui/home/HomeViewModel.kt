@@ -12,7 +12,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -47,6 +50,16 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _pages = MutableStateFlow<Map<String, PageState>>(emptyMap())
     val pages: StateFlow<Map<String, PageState>> = _pages.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            settings.map { it.forecastModel }.distinctUntilChanged().drop(1).collect {
+                _pages.value = emptyMap()
+                onPermission(graph.location.hasPermission(), force = true)
+                saved.value.forEach { load(it, force = true) }
+            }
+        }
+    }
 
     /** Call on start and whenever the permission result changes. */
     fun onPermission(granted: Boolean, force: Boolean = false) {

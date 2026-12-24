@@ -2,7 +2,7 @@ package app.nimbus.domain
 
 import kotlin.math.roundToInt
 
-/** Natural-language summaries in the spirit of Dark Sky ("Light rain starting in 20 min."). */
+/** Natural-language summaries ("Light rain starting in 20 min."). */
 object Summary {
 
     private fun precipNoun(condition: Condition): String = when (condition) {

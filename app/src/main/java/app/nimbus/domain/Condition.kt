@@ -35,7 +35,7 @@ enum class Condition(val label: String, val isPrecip: Boolean = false) {
     }
 }
 
-/** Precipitation intensity bands (mm/h), loosely following Dark Sky's light / moderate / heavy. */
+/** Precipitation intensity bands (mm/h), light / moderate / heavy. */
 enum class Intensity(val label: String) {
     None(""), Light("Light"), Moderate("Moderate"), Heavy("Heavy");
 

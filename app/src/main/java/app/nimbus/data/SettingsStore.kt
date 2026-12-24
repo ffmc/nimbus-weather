@@ -1,5 +1,6 @@
 package app.nimbus.data
 
+import app.nimbus.domain.ForecastModel
 import app.nimbus.domain.IconSet
 import android.content.Context
 import androidx.datastore.preferences.core.Preferences
@@ -29,6 +30,7 @@ data class Settings(
     val tenDays: Boolean = false,
     val tempPalette: TempPalette = TempPalette.Current,
     val iconSet: IconSet = IconSet.Soft,
+    val forecastModel: ForecastModel = ForecastModel.Best,
     val hiddenCards: Set<HomeCard> = emptySet(),
     val dismissedAlerts: Set<String> = emptySet(),
 )
@@ -47,6 +49,7 @@ class SettingsStore(private val context: Context) {
         val tenDays = booleanPreferencesKey("ten_days")
         val tempPalette = stringPreferencesKey("temp_palette")
         val iconSet = stringPreferencesKey("icon_set")
+        val forecastModel = stringPreferencesKey("forecast_model")
         val hiddenCards = stringSetPreferencesKey("hidden_cards")
         val dismissedAlerts = stringSetPreferencesKey("dismissed_alerts")
         val places = stringPreferencesKey("saved_places")
@@ -64,6 +67,7 @@ class SettingsStore(private val context: Context) {
             tenDays = p[Keys.tenDays] ?: false,
             tempPalette = p[Keys.tempPalette]?.let { runCatching { TempPalette.valueOf(it) }.getOrNull() } ?: TempPalette.Current,
             iconSet = p[Keys.iconSet]?.let { runCatching { IconSet.valueOf(it) }.getOrNull() } ?: IconSet.Soft,
+            forecastModel = p[Keys.forecastModel]?.let { runCatching { ForecastModel.valueOf(it) }.getOrNull() } ?: ForecastModel.Best,
             hiddenCards = HomeCard.parseSet(p[Keys.hiddenCards]),
             dismissedAlerts = p[Keys.dismissedAlerts].orEmpty(),
         )
@@ -80,6 +84,7 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setTempPalette(palette: TempPalette) = store.edit { it[Keys.tempPalette] = palette.name }
     suspend fun setIconSet(set: IconSet) = store.edit { it[Keys.iconSet] = set.name }
+    suspend fun setForecastModel(model: ForecastModel) = store.edit { it[Keys.forecastModel] = model.name }
     suspend fun setTenDays(on: Boolean) = store.edit { it[Keys.tenDays] = on }
 
     suspend fun setCardHidden(card: HomeCard, hidden: Boolean) = store.edit { p ->

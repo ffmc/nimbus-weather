@@ -13,10 +13,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
 import androidx.glance.GlanceId
 import androidx.glance.appwidget.ExperimentalGlanceRemoteViewsApi
@@ -195,6 +197,23 @@ class ScreenshotTest {
         shoot("home_clear_day_light")
     }
 
+    @Config(qualifiers = "w400dp-h700dp-xxhdpi")
+    @Test fun dailyLineView() {
+        compose.setContent {
+            NimbusTheme(true) {
+                CompositionLocalProvider(LocalFormats provides formats) {
+                    androidx.compose.foundation.layout.Box(Modifier.background(Nimbus.colors.background).padding(16.dp)) {
+                        app.nimbus.ui.components.DailyCard(SampleData.rainy(), SampleData.NOW, tenDays = true, onTenDays = {})
+                    }
+                }
+            }
+        }
+        shoot("daily_list_dark")
+        compose.onNodeWithContentDescription("Switch between list and line view").performClick()
+        compose.waitForIdle()
+        shoot("daily_line_dark")
+    }
+
     private fun sheet(card: HomeCard, bundle: WeatherBundle = SampleData.rainy(), name: String = "sheet_${card.name.lowercase()}_dark") {
         compose.setContent {
             NimbusTheme(true) {
@@ -243,6 +262,7 @@ class ScreenshotTest {
     @Test fun settingsAppearanceDark() = settingsPage("Appearance", "settings_appearance_dark")
 
     @Test fun settingsHomeScreenDark() = settingsPage("Home screen", "settings_home_dark")
+    @Test fun settingsForecastDark() = settingsPage("Forecast model", "settings_forecast_dark")
 
     private fun settingsPage(row: String, name: String) {
         compose.setContent {

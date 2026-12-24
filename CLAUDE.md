@@ -1,18 +1,18 @@
 # Nimbus — project context for Claude
 
-Native Android weather app (Kotlin, Jetpack Compose, Glance widgets), styled after the discontinued Dark Sky.
+Native Android weather app (Kotlin, Jetpack Compose, Glance widgets), with a clean, minute-by-minute forecast style.
 Built in a Claude Code cloud session on 2026-12-20 for Fran. Package `app.nimbus`, applicationId `app.nimbus.weather`, min SDK 26, target/compile 35.
 
 ## What the user asked for
 - Full running app: current weather + forecast, based on current location, plus search/save other cities.
-- Visually very appealing, inspired by Dark Sky. Dark and light mode that follow the phone's system setting.
+- Visually very appealing. Dark and light mode that follow the phone's system setting.
 - Home Screen widgets (Android, Glance).
 - Chosen extras: "next hour" precipitation graph, severe weather alerts, air quality/UV/sun/moon cards.
 - Widgets: small 2x2, medium 4x2, large 4x4. Default units: metric (°C, km/h), imperial available in Settings.
 - Delivery: APK built in the cloud container and sent to the user to sideload.
 
 ## Architecture
-- `domain/` models (`WeatherBundle`, `Place`...), WMO code -> `Condition`, units, `MoonPhase`, `Summary` (Dark Sky-style sentences), `TimeFormat`.
+- `domain/` models (`WeatherBundle`, `Place`...), WMO code -> `Condition`, units, `MoonPhase`, `Summary` (natural-language sentences), `TimeFormat`.
 - `data/` `OpenMeteoApi` (forecast, air quality, geocoding), `AlertsApi` (NWS for US, MeteoAlarm for Europe), `SettingsStore` (DataStore: settings, saved cities, last location), `LocationProvider` (fused location + Geocoder), `WeatherRepository` (file cache, 15 min freshness).
 - `ui/` Compose: `home/` (pager of places; `WeatherPage`), `locations/` (search, drag reorder, swipe delete), `settings/`, `components/`, `icons/WeatherIconPainter` (one android.graphics painter used by the app, animated, and by widgets, as bitmaps), `theme/`, `preview/SampleData` (deterministic data for tests).
 - `widget/` Glance widgets (`SmallWeatherWidget`, `MediumWeatherWidget`, `LargeWeatherWidget`), `WidgetRefreshWorker` (WorkManager, also posts alert notifications), `WidgetScheduler`.

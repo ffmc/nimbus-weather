@@ -2,6 +2,7 @@ package app.nimbus.ui.settings
 
 import app.nimbus.ui.icons.WeatherIcon
 import app.nimbus.ui.icons.LocalIconSet
+import app.nimbus.domain.ForecastModel
 import app.nimbus.domain.IconSet
 import app.nimbus.domain.Condition
 import androidx.compose.runtime.CompositionLocalProvider
@@ -68,6 +69,7 @@ private enum class Page(val title: String) {
     Appearance("Appearance"),
     HomeScreen("Home screen"),
     Units("Units"),
+    Forecast("Forecast model"),
     Widgets("Widgets"),
     Notifications("Notifications"),
     About("About"),
@@ -85,6 +87,7 @@ fun SettingsScreen(
     onRefresh: (Int) -> Unit,
     onAlerts: (Boolean) -> Unit,
     onIconSet: (IconSet) -> Unit = {},
+    onForecastModel: (ForecastModel) -> Unit = {},
 ) {
     val c = Nimbus.colors
     var page by rememberSaveable { mutableStateOf<Page?>(null) }
@@ -189,6 +192,28 @@ fun SettingsScreen(
                         )
                     }
                     }
+                    Page.Forecast -> {
+                    Group("Weather model") {
+                        ForecastModel.entries.forEach { model ->
+                            val selected = model == settings.forecastModel
+                            Row(
+                                Modifier.fillMaxWidth().clickable { onForecastModel(model) }.padding(vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(model.label, style = MaterialTheme.typography.bodyMedium, color = if (selected) c.text else c.textSecondary)
+                                    Text(model.detail, style = MaterialTheme.typography.bodySmall, color = c.textTertiary)
+                                }
+                                if (selected) Icon(Icons.Filled.Check, contentDescription = "Selected", tint = c.precip)
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "Forecasts still come from Open-Meteo, which runs each weather model. Models with a shorter range show fewer days, and some do not provide chance of rain, UV or visibility. Air quality and alerts are not affected.",
+                            style = MaterialTheme.typography.bodySmall, color = c.textSecondary,
+                        )
+                    }
+                    }
                     Page.Widgets -> {
                     Group("Refresh") {
                         Text("Refresh every", style = MaterialTheme.typography.bodyMedium, color = c.text)
@@ -224,9 +249,13 @@ fun SettingsScreen(
                         Text("Nimbus 1.0", style = MaterialTheme.typography.bodyMedium, color = c.text)
                         Spacer(Modifier.height(4.dp))
                         Text(
+                            "Made in Porto by Francisco Cardoso.\n© 2026 Francisco Cardoso. All rights reserved.",
+                            style = MaterialTheme.typography.bodySmall, color = c.textSecondary,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
                             "Forecasts, air quality and city search by Open-Meteo.com (CC BY 4.0). " +
-                                "Alerts by MeteoAlarm (EUMETNET) and the US National Weather Service. " +
-                                "Design inspired by Dark Sky.",
+                                "Alerts by MeteoAlarm (EUMETNET) and the US National Weather Service.",
                             style = MaterialTheme.typography.bodySmall, color = c.textSecondary,
                         )
                     }
@@ -251,6 +280,7 @@ private fun Menu(settings: Settings, onOpen: (Page) -> Unit) {
                     Page.Appearance -> painterResource(R.drawable.ic_set_appearance)
                     Page.HomeScreen -> rememberVectorPainter(Icons.Filled.Home)
                     Page.Units -> painterResource(R.drawable.ic_temp)
+                    Page.Forecast -> painterResource(R.drawable.ic_precip)
                     Page.Widgets -> painterResource(R.drawable.ic_set_widgets)
                     Page.Notifications -> rememberVectorPainter(Icons.Filled.Notifications)
                     Page.About -> rememberVectorPainter(Icons.Filled.Info)
@@ -271,6 +301,7 @@ private fun summary(page: Page, s: Settings): String = when (page) {
     Page.Appearance -> "${s.theme.name} theme, ${s.iconSet.label} icons"
     Page.HomeScreen -> "${s.cardOrder.count { it !in s.hiddenCards }} of ${s.cardOrder.size} cards shown"
     Page.Units -> if (s.units == UnitSystem.Metric) "°C, km/h, mm" else "°F, mph, in"
+    Page.Forecast -> s.forecastModel.label
     Page.Widgets -> "Refresh every " + when (s.refreshMinutes) { 30 -> "30 min"; 60 -> "1 hour"; else -> "2 hours" }
     Page.Notifications -> if (s.alertNotifications) "Severe weather on" else "Off"
     Page.About -> "Version and data sources"

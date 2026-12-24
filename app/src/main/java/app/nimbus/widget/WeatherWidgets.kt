@@ -30,6 +30,8 @@ import androidx.compose.ui.unit.sp
 import androidx.glance.ColorFilter
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.floatPreferencesKey
+import kotlinx.coroutines.delay
 import androidx.glance.GlanceId
 import androidx.glance.action.ActionParameters
 import androidx.glance.appwidget.action.ActionCallback
@@ -376,7 +378,7 @@ class NimbusWidget : GlanceAppWidget() {
             LaunchedEffect(current, state[REFRESH_KEY]) {
                 if (current != null) WidgetData.load(context)?.let { model = it }
             }
-            Frame(model, state[DAILY_KEY] ?: false)
+            CompositionLocalProvider(LocalPill provides state[PILL_KEY]) { Frame(model, state[DAILY_KEY] ?: false) }
         }
     }
 
@@ -410,10 +412,15 @@ class NimbusWidget : GlanceAppWidget() {
 
 @Composable
 private fun PlaceLine(m: WidgetModel, daily: Boolean?) {
-    Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(GlanceModifier.fillMaxWidth().height(hourRowFor(LocalFs.current).dp), verticalAlignment = Alignment.CenterVertically) {
+        if (m.bundle.place.isCurrentLocation) {
+            Image(ImageProvider(R.drawable.ic_near_me), contentDescription = "Current location", colorFilter = ColorFilter.tint(W.text), modifier = GlanceModifier.size(12.dp))
+            Spacer(GlanceModifier.width(3.dp))
+        }
+        val name = m.bundle.place.name
         Text(
-            (if (m.bundle.place.isCurrentLocation) "➤ " else "") + m.bundle.place.name,
-            style = W.style(14, weight = FontWeight.Medium),
+            name,
+            style = W.style(if (daily == null) 14 else when { name.length <= 7 -> 14; name.length <= 10 -> 12; else -> 11 }, weight = FontWeight.Medium),
             maxLines = 1,
             modifier = GlanceModifier.defaultWeight(),
         )
@@ -428,7 +435,7 @@ private fun HighLow(m: WidgetModel) {
 }
 
 private const val DAY_ROW = 30
-private const val LEFT_WIDTH = 112
+private const val LEFT_WIDTH = 116
 private const val GAP = 4
 private const val MIN_CHART = 74
 private const val LANE = 32
@@ -441,7 +448,7 @@ private const val TIGHT_CHART = 64
 private val LocalFs = compositionLocalOf { 1f }
 
 private fun Int.sc(fs: Float) = kotlin.math.ceil(this * fs).toInt()
-private fun hourRowFor(fs: Float) = 16.sc(fs)
+private fun hourRowFor(fs: Float) = maxOf(22, 16.sc(fs))
 private fun valueRowFor(fs: Float) = 20.sc(fs)
 
 @Composable
@@ -645,34 +652,72 @@ private fun DayChart(m: WidgetModel, modifier: GlanceModifier, count: Int, heigh
 
 class ToggleViewAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        updateAppWidgetState(context, glanceId) { it[DAILY_KEY] = !(it[DAILY_KEY] ?: false) }
+        var target = false
+        updateAppWidgetState(context, glanceId) { target = !(it[DAILY_KEY] ?: false) }
+        val from = if (target) 0f else 1f
+        // Widgets cannot animate, so slide the highlight with a few quick updates, then switch the content.
+        for (t in listOf(0.25f, 0.6f, 0.9f)) {
+            updateAppWidgetState(context, glanceId) { it[PILL_KEY] = from + (if (target) t else -t) }
+            NimbusWidget().update(context, glanceId)
+            delay(45)
+        }
+        updateAppWidgetState(context, glanceId) {
+            it[DAILY_KEY] = target
+            it.remove(PILL_KEY)
+        }
         NimbusWidget().update(context, glanceId)
     }
 }
 
 private val DAILY_KEY = booleanPreferencesKey("daily")
+private val PILL_KEY = floatPreferencesKey("pill")
+private val LocalPill = compositionLocalOf<Float?> { null }
 internal val REFRESH_KEY = longPreferencesKey("refreshed")
 
-private fun pill(widthDp: Int, heightDp: Int): ImageProvider {
-    val w = widthDp * 3
-    val h = heightDp * 3
+/** Track and highlight of the view switch; [at] is 0 for the first icon, 1 for the second, in between while sliding. */
+private fun pill(widthDp: Int, heightDp: Int, at: Float): ImageProvider {
+    val k = 3
+    val w = widthDp * k
+    val h = heightDp * k
     val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    val c = Canvas(bmp)
     val p = Paint(Paint.ANTI_ALIAS_FLAG)
-    p.color = 0x40FFFFFF
-    Canvas(bmp).drawRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), h / 2f, h / 2f, p)
+    p.color = 0x30FFFFFF
+    c.drawRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), h / 2f, h / 2f, p)
+    val inset = 2f * k
+    val slot = (w - 2 * inset) / 2
+    p.color = 0x99FFFFFF.toInt()
+    val x = inset + slot * at
+    c.drawRoundRect(RectF(x, inset, x + slot, h - inset), (h - 2 * inset) / 2, (h - 2 * inset) / 2, p)
     return ImageProvider(bmp)
 }
 
+private const val PILL_W = 40
+private const val PILL_H = 20
+private val UNSELECTED_ICON = ColorProvider(Color(0xE6FFFFFF), Color(0xE6FFFFFF))
+private val SELECTED_ICON = ColorProvider(Color(0xFF33415C), Color(0xFF33415C))
+
+/** Hours and days icons in one pill; the selected one sits on the highlight. Any tap on it switches. */
 @Composable
 private fun ViewToggle(daily: Boolean) {
-    Box(GlanceModifier.size(30.dp, 22.dp).clickable(actionRunCallback<ToggleViewAction>()), contentAlignment = Alignment.Center) {
-        Image(pill(30, 22), contentDescription = null, contentScale = ContentScale.FillBounds, modifier = GlanceModifier.fillMaxSize())
-        Image(
-            ImageProvider(if (daily) R.drawable.ic_view_hours else R.drawable.ic_view_days),
-            contentDescription = if (daily) "Show hours" else "Show days",
-            colorFilter = ColorFilter.tint(W.text),
-            modifier = GlanceModifier.size(14.dp),
-        )
+    val at = LocalPill.current ?: if (daily) 1f else 0f
+    Box(GlanceModifier.size(PILL_W.dp, (PILL_H + 2).dp), contentAlignment = Alignment.CenterStart) {
+    Box(GlanceModifier.size(PILL_W.dp, PILL_H.dp).clickable(actionRunCallback<ToggleViewAction>()), contentAlignment = Alignment.CenterStart) {
+        Image(pill(PILL_W, PILL_H, at), contentDescription = null, contentScale = ContentScale.FillBounds, modifier = GlanceModifier.fillMaxSize())
+        Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            listOf(R.drawable.ic_view_hours to "Hours", R.drawable.ic_view_days to "Days").forEachIndexed { i, (icon, label) ->
+                val selected = (at >= 0.5f) == (i == 1)
+                Box(GlanceModifier.defaultWeight().fillMaxHeight(), contentAlignment = Alignment.Center) {
+                    Image(
+                        ImageProvider(icon),
+                        contentDescription = if (selected) "$label, selected" else "Show ${label.lowercase()}",
+                        colorFilter = ColorFilter.tint(if (selected) SELECTED_ICON else UNSELECTED_ICON),
+                        modifier = GlanceModifier.size(12.dp),
+                    )
+                }
+            }
+        }
+    }
     }
 }
 

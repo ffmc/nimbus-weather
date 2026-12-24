@@ -1,6 +1,7 @@
 package app.nimbus.data
 
 import android.content.Context
+import app.nimbus.domain.ForecastModel
 import app.nimbus.domain.Place
 import app.nimbus.domain.WeatherAlert
 import app.nimbus.domain.WeatherBundle
@@ -28,24 +29,25 @@ class WeatherRepository(
 
     /** Returns weather for [place], using a cached copy younger than 15 minutes unless [force]. */
     suspend fun weather(place: Place, force: Boolean = false): WeatherBundle {
-        val key = cacheKey(place)
+        val model = settings.current().forecastModel
+        val key = cacheKey(place, model)
         return locks.getOrPut(key) { Mutex() }.withLock {
             val now = System.currentTimeMillis() / 1000
-            val cached = cached(place)
+            val cached = cached(place, model)
             if (!force && cached != null && now - cached.fetchedAt < 15 * 60 && cached.sameSpot(place) && cached.air?.hourly?.isEmpty() != true) {
                 return@withLock cached.copy(place = place)
             }
-            fetch(place, now).also { save(key, it) }
+            fetch(place, now, model).also { save(key, it) }
         }
     }
 
-    private suspend fun fetch(place: Place, now: Long): WeatherBundle = coroutineScope {
+    private suspend fun fetch(place: Place, now: Long, model: ForecastModel): WeatherBundle = coroutineScope {
         val air = async { runCatching { api.airQuality(place.latitude, place.longitude) }.getOrNull() }
         val supported = alertsApi.supports(place)
         val alerts = async {
             if (supported) runCatching { alertsApi.alerts(place, now) }.getOrNull() else emptyList<WeatherAlert>()
         }
-        val forecast = api.forecast(place.latitude, place.longitude)
+        val forecast = api.forecast(place.latitude, place.longitude, model)
         val alertList = alerts.await()
         WeatherBundle(
             place = place,
@@ -64,8 +66,8 @@ class WeatherRepository(
     }
 
     /** Last stored bundle for [place], however old. */
-    suspend fun cached(place: Place): WeatherBundle? {
-        val key = cacheKey(place)
+    suspend fun cached(place: Place, model: ForecastModel? = null): WeatherBundle? {
+        val key = cacheKey(place, model ?: settings.current().forecastModel)
         memory[key]?.let { return it }
         return withContext(Dispatchers.IO) {
             val file = File(cacheDir, "$key.json")
@@ -83,9 +85,9 @@ class WeatherRepository(
         }
     }
 
-    /** Current location is cached under one key; saved cities by id. */
-    private fun cacheKey(place: Place): String {
-        val digest = MessageDigest.getInstance("SHA-1").digest(place.id.toByteArray())
+    /** Current location is cached under one key; saved cities by id; one entry per forecast model. */
+    private fun cacheKey(place: Place, model: ForecastModel): String {
+        val digest = MessageDigest.getInstance("SHA-1").digest((place.id + model.name).toByteArray())
         return digest.take(8).joinToString("") { "%02x".format(it) }
     }
 
