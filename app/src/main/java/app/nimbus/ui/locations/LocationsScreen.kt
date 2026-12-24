@@ -43,6 +43,7 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -243,7 +244,7 @@ private fun ReorderableSaved(
     val rowPx = with(LocalDensity.current) { (ROW_HEIGHT + 8.dp).toPx() }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        items.forEachIndexed { index, place ->
+        items.forEachIndexed { index, place -> key(place.id) {
             val isDragging = index == dragging
             val elevation by animateDpAsState(if (isDragging) 12.dp else 0.dp, label = "lift")
             Box(
@@ -295,7 +296,7 @@ private fun ReorderableSaved(
                     )
                 }
             }
-        }
+        } }
     }
 }
 

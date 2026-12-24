@@ -22,7 +22,7 @@ Built in a Claude Code cloud session on 2026-12-20 for Fran. Package `app.nimbus
 ## Commands
 ```sh
 ./gradlew assembleRelease        # app/build/outputs/apk/release/app-release.apk (signed with the debug key, sideloadable)
-./gradlew testDebugUnitTest      # 25 tests: parsing real captured API responses, summaries, moon phase, units, screenshots
+./gradlew testDebugUnitTest      # unit tests: parsing real captured API responses, summaries, moon phase, units, screenshots
 ./gradlew recordRoborazziDebug   # re-renders app/screenshots/*.png (screens + widgets, light/dark)
 ./gradlew lintDebug
 ```
@@ -36,7 +36,7 @@ Needs JDK 17+ and the Android SDK (platform 35, build-tools 35). Create `local.p
 ## Status
 - Done and verified: compiles (debug + release/R8), 25 tests pass, lint has no errors, screenshots reviewed for all screens and widgets in light and dark.
 - NOT verified: it has never run on a real device or emulator (no KVM in the container). First on-device check is still to do: location permission flow, widget refresh, notifications, drag-to-reorder.
-- Not pushed to GitHub yet (the Claude GitHub App had no access to the user's account).
+- Public on GitHub (ffmc/nimbus-weather). `Nimbus.apk` in the repo root is the latest release build; `docs/screenshots/` is the curated gallery used by the README (app/screenshots is generated and git-ignored).
 
 ## Known limitations
 - Widgets use the last location from when the app was opened; they do not request background location.

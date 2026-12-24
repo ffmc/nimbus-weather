@@ -122,7 +122,7 @@ fun HourlyTimeline(bundle: WeatherBundle, modifier: Modifier = Modifier) {
     val guides = listOf(Intensity.MODERATE to "Moderate", Intensity.HEAVY to "Heavy")
 
     val labelWidth = if (wet) with(density) { guides.maxOf { measurer.measure(it.second, guideStyle).size.width }.toDp() } else 14.dp
-    val guideWidth = labelWidth + GUIDE_START + 4.dp
+    val guideWidth = labelWidth + GUIDE_START + 12.dp
 
     Row(modifier) {
         // Outside the scrolling canvas, so the scale stays readable at any hour.
@@ -130,11 +130,11 @@ fun HourlyTimeline(bundle: WeatherBundle, modifier: Modifier = Modifier) {
             if (wet) guides.forEach { (mm, name) ->
                 val t = measurer.measure(name, guideStyle)
                 val y = laneBase.toPx() - RainScale.fraction(mm, RainScale.HOUR_MAX) * laneArea.toPx()
-                drawText(t, topLeft = Offset(size.width - t.size.width, y - t.size.height / 2))
+                drawText(t, topLeft = Offset(size.width - t.size.width - 8.dp.toPx(), y - t.size.height / 2))
             }
             val icon = 14.dp.toPx()
             listOf(Triple(popIcon, popY, c.precip), Triple(windIcon, windY, c.textSecondary)).forEach { (painter, y, tint) ->
-                translate(size.width - icon, y.toPx() + 1.dp.toPx()) {
+                translate(size.width - icon - 8.dp.toPx(), y.toPx() + 1.dp.toPx()) {
                     with(painter) { draw(Size(icon, icon), colorFilter = ColorFilter.tint(tint)) }
                 }
             }

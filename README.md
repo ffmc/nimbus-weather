@@ -1,35 +1,106 @@
 # Nimbus
 
-A native Android weather app with Home Screen widgets, styled after Dark Sky.
+A free, open-source Android weather app with Home Screen widgets, inspired by the discontinued Dark Sky. No account, no ads, no API key.
 
-- Current conditions and forecast for your location, plus saved cities (swipe between them)
-- Dark Sky–style "next hour" precipitation graph and natural-language summaries
-- 24-hour timeline with weather icons, temperature curve and rain bars, 10-day forecast with range bars
-- Severe weather alerts (MeteoAlarm in Europe, NWS in the US) with optional notifications
-- Air quality, UV, wind, humidity, pressure, visibility, sun arc and moon phase
-- Follows the phone's dark/light mode (or force either in Settings)
-- Widgets: small (2×2), medium (4×2) and large (4×4), refreshed every 30 min by default
+<p>
+  <img src="docs/screenshots/home_rainy_dark.png" width="240" alt="Home screen, dark">
+  <img src="docs/screenshots/home_clear_day_light.png" width="240" alt="Home screen, light">
+  <img src="docs/screenshots/home_clear_night_dark.png" width="240" alt="Home screen, clear night">
+</p>
 
-Data: [Open-Meteo](https://open-meteo.com) (forecast, air quality, city search; no API key needed).
+## Features
+
+- **Current weather** for your location, with a one-line summary ("Overcast. 3° warmer than yesterday") and a background that changes with the conditions and time of day.
+- **Saved cities.** Search for any city, save it, and swipe between places on the main screen. Reorder them by holding the handle and dragging, remove them by swiping.
+- **Next hour:** a Dark Sky style graph of rain over the next 60 minutes.
+- **Next 24 hours:** weather icons, temperature curve, rain amount bars, chance of rain and wind for each hour.
+- **Next 5 or 10 days** with temperature range bars.
+- **Severe weather alerts** (US via the National Weather Service, Europe via MeteoAlarm), with optional notifications.
+- **Detail cards** for wind, humidity, UV index, air quality, pollen, feels like, precipitation, pressure, visibility, sun and moon. Tap a card for a chart and more numbers.
+- **Dark and light mode** that follow the phone, or force either in Settings.
+- **Customisable:** four icon styles, several temperature colour palettes, metric or imperial units, and you can hide or reorder the home screen cards.
+
+<p>
+  <img src="docs/screenshots/home_scrolled_dark.png" width="240" alt="Daily forecast and detail cards">
+  <img src="docs/screenshots/sheet_precipitation_dark.png" width="240" alt="Precipitation details">
+  <img src="docs/screenshots/sheet_sun_dark.png" width="240" alt="Sun details">
+</p>
+
+<p>
+  <img src="docs/screenshots/sheet_airquality_dark.png" width="240" alt="Air quality details">
+  <img src="docs/screenshots/settings_appearance_dark.png" width="240" alt="Appearance settings">
+  <img src="docs/screenshots/settings_home_dark.png" width="240" alt="Home screen card settings">
+</p>
+
+## Widgets
+
+One resizable widget: the layout adapts to its size, from a small 2x2 square to a large 4x4 with the daily forecast. On wider sizes, the toggle button in the corner switches between hours and days. Widgets refresh every 30 minutes by default (30 min, 1 hour or 2 hours in Settings), and tapping one opens the app.
+
+Widgets show your current location (the last one the app saw), or your first saved city if location is off.
+
+<p>
+  <img src="docs/screenshots/widget_small_dark.png" width="150" alt="Small widget">
+  <img src="docs/screenshots/widget_medium_dark.png" width="330" alt="Medium widget, hours">
+  <img src="docs/screenshots/widget_medium_daily_dark.png" width="330" alt="Medium widget, days">
+</p>
+<p>
+  <img src="docs/screenshots/widget_large_dark.png" width="250" alt="Large widget, dark">
+  <img src="docs/screenshots/widget_large_light.png" width="250" alt="Large widget, light">
+</p>
 
 ## Install
 
-Sideload `Nimbus.apk` (Android 8.0+): open it on your phone and allow "Install unknown apps" when asked.
+Requires Android 8.0 (API 26) or newer.
 
-## Build
+1. Download [`Nimbus.apk`](Nimbus.apk) on your phone (use the "Download raw file" button on GitHub).
+2. Open it. When Android asks, allow installing apps from your browser or file manager ("Install unknown apps").
+3. Open Nimbus and allow location access to see your local weather. You can skip it and search for a city instead.
+4. For widgets: long-press the Home Screen, choose Widgets, and look for Nimbus.
 
-Requires JDK 17+ and the Android SDK (platform 35).
+The APK is signed with a debug key, so it is not on the Play Store and cannot be updated over a Play Store version. To update, install a newer APK over it.
+
+### Permissions
+
+| Permission | Why |
+| --- | --- |
+| Location | Weather for where you are. Optional. |
+| Internet | Fetching forecasts. |
+| Notifications | Severe weather alerts. Optional, can be turned off in Settings. |
+
+## Privacy
+
+Nimbus has no account, analytics or ads. Forecasts and city searches go to [Open-Meteo](https://open-meteo.com) (no API key), and alerts to the National Weather Service or MeteoAlarm. Those requests contain the coordinates of the place you are looking at, and your search text when you search for a city. Saved cities and settings stay on the phone.
+
+## Data sources
+
+- Forecast, air quality, pollen and city search: [Open-Meteo](https://open-meteo.com)
+- Alerts: [NWS](https://www.weather.gov) (US), [MeteoAlarm](https://meteoalarm.org) (Europe)
+
+## Known limitations
+
+- Alerts exist only for the US and MeteoAlarm countries. MeteoAlarm warnings are matched to a place by region name, so a nearby region's warning can be missed or included.
+- Widgets use the last location from when the app was opened and do not request background location. They always show that place, not a chosen city.
+- There is no radar map.
+- Tested through unit tests and rendered screenshots; the on-device behaviour (permission flow, widget refresh, notifications) has had limited testing.
+
+## Build from source
+
+Requires JDK 17+ and the Android SDK (platform 35, build-tools 35). Create `local.properties` with `sdk.dir=/path/to/android/sdk`.
 
 ```sh
 ./gradlew assembleRelease          # app/build/outputs/apk/release/app-release.apk
 ./gradlew testDebugUnitTest        # unit tests
-./gradlew recordRoborazziDebug     # screenshots of screens and widgets → app/screenshots/
+./gradlew recordRoborazziDebug     # renders screens and widgets to app/screenshots/
 ```
 
-## Layout
+`settings.gradle.kts` lists a Google-hosted Maven Central mirror first because Maven Central was blocked in the environment where the app was first built. On a normal machine you can use plain `mavenCentral()`.
 
-- `domain/` models, WMO condition mapping, units, moon phase, summary sentences
-- `data/` Open-Meteo, alerts, settings (DataStore), location, repository with file cache
-- `ui/` Compose screens (home pager, locations, settings) and components
-- `ui/icons/WeatherIconPainter.kt` the weather icons, drawn once and shared by app (animated) and widgets (bitmaps)
-- `widget/` Glance widgets, WorkManager refresh and alert notifications
+## Project layout
+
+Kotlin, Jetpack Compose and Glance, with hand-written dependency injection (no Hilt or Room). Package `app.nimbus`.
+
+- `domain/` models, weather code mapping, units, moon phase, summary sentences
+- `data/` Open-Meteo and alerts clients, settings (DataStore), location, repository with file cache
+- `ui/` Compose screens (home pager, locations, settings) and components; charts are drawn on Canvas
+- `ui/icons/WeatherIconPainter.kt` the weather icons, drawn once and shared by the app (animated) and the widgets (bitmaps)
+- `widget/` Glance widget, WorkManager refresh and alert notifications
