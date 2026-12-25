@@ -187,6 +187,9 @@ fun HourlyTimeline(bundle: WeatherBundle, modifier: Modifier = Modifier) {
                         }
                     }
 
+                    val rule = timeY.toPx() - 5.dp.toPx()
+                    drawLine(c.divider, Offset(0f, rule), Offset(totalW, rule), 1.dp.toPx())
+
                     // Hour labels (day name at midnight), chance of precipitation and wind.
                     hours.forEachIndexed { i, h ->
                         val cx = i * col + col / 2

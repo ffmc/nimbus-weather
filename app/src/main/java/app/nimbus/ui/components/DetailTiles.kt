@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import app.nimbus.domain.HomeCard
 import app.nimbus.domain.POLLEN_LEVELS
@@ -81,7 +82,9 @@ fun DetailTile(card: HomeCard, bundle: WeatherBundle, now: Long, modifier: Modif
         HomeCard.AirQuality -> {
             val aqi = bundle.air?.europeanAqi
             if (aqi != null) {
-                Tile("Air quality", "$aqi", "${europeanAqiLabel(aqi)} · European AQI", modifier) {
+                Tile("Air quality", "$aqi", "${europeanAqiLabel(aqi)} · European AQI", modifier, side = {
+                    Particles(aqi, Modifier.size(48.dp))
+                }) {
                     LinearMeter(
                         (aqi / 100f),
                         listOf(WeatherPalette.aqi(10), WeatherPalette.aqi(30), WeatherPalette.aqi(50), WeatherPalette.aqi(70), WeatherPalette.aqi(90), WeatherPalette.aqi(120)),
@@ -118,7 +121,8 @@ fun DetailTile(card: HomeCard, bundle: WeatherBundle, now: Long, modifier: Modif
                 p <= 1005 -> "Low · unsettled weather"
                 else -> "Normal"
             }
-            Tile("Pressure", u.pressure(p), note, modifier, side = { PressureDial(p, Modifier.size(56.dp, 40.dp)) })
+            val (value, unit) = u.pressure(p).split(' ')
+            Tile("Pressure", value, note, modifier, unit = unit, side = { PressureDial(p, Modifier.size(56.dp, 40.dp)) })
         }
         HomeCard.Visibility -> {
             val v = cur.visibility
@@ -128,7 +132,8 @@ fun DetailTile(card: HomeCard, bundle: WeatherBundle, now: Long, modifier: Modif
                 v >= 1_000 -> "Haze or mist"
                 else -> "Fog"
             }
-            Tile("Visibility", u.visibility(v), note, modifier, side = { HorizonStrip(v, Modifier.size(56.dp, 40.dp)) })
+            val (value, unit) = u.visibility(v).split(' ')
+            Tile("Visibility", value, note, modifier, unit = unit, side = { HorizonStrip(v, Modifier.size(56.dp, 40.dp)) })
         }
         HomeCard.Sun -> SunCard(bundle, now)
         HomeCard.Moon -> MoonCard(bundle, now)
@@ -144,7 +149,10 @@ private fun PollenTile(pollen: Map<String, Double>, modifier: Modifier) {
     val note = levels.filter { (t, v) -> pollenLevel(t, v) > 0 }.sortedByDescending { (t, v) -> v / t.thresholds[1] }.take(2)
         .joinToString(" · ") { (t, v) -> "${t.name} ${v.roundToInt()}" }
         .let { if (it.isEmpty()) "No pollen detected" else "$it /m³" }
-    Tile("Pollen", POLLEN_LEVELS[level], note, modifier) {
+    val name = POLLEN_LEVELS[level]
+    // "Moderate" and "Very high" need a smaller size to fit beside the flower.
+    val style = if (name.length > 4) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineLarge
+    Tile("Pollen", name, note, modifier, valueStyle = style, side = { Flower(level, Modifier.size(44.dp)) }) {
         LinearMeter(
             level / 4f,
             listOf(WeatherPalette.aqi(10), WeatherPalette.aqi(30), WeatherPalette.aqi(50), WeatherPalette.aqi(70), WeatherPalette.aqi(90), WeatherPalette.aqi(120)),
@@ -161,6 +169,8 @@ private fun Tile(
     value: String,
     note: String,
     modifier: Modifier = Modifier,
+    unit: String? = null,
+    valueStyle: TextStyle = MaterialTheme.typography.headlineLarge,
     side: (@Composable () -> Unit)? = null,
     visual: (@Composable () -> Unit)? = null,
 ) {
@@ -169,7 +179,10 @@ private fun Tile(
         SectionLabel(title)
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(value, style = MaterialTheme.typography.headlineLarge, color = c.text, maxLines = 1, modifier = Modifier.weight(1f))
+            Column(Modifier.weight(1f)) {
+                Text(value, style = valueStyle, color = c.text, maxLines = 1)
+                if (unit != null) Text(unit, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+            }
             side?.invoke()
         }
         Spacer(Modifier.weight(1f))
@@ -178,6 +191,40 @@ private fun Tile(
             Spacer(Modifier.height(10.dp))
         }
         Text(note, style = MaterialTheme.typography.bodySmall, color = c.textSecondary, maxLines = 2)
+    }
+}
+
+/** Specks in the air: more of them, in the index colour, as the air gets worse. */
+@Composable
+private fun Particles(aqi: Int, modifier: Modifier) {
+    val c = Nimbus.colors
+    Canvas(modifier) {
+        val r = size.minDimension / 2
+        drawCircle(c.divider, r)
+        val count = (6 + aqi / 5).coerceAtMost(30)
+        // A sunflower spiral spreads any number of dots evenly.
+        for (i in 0 until count) {
+            val d = r * 0.82f * kotlin.math.sqrt((i + 0.5f) / count)
+            val a = i * 2.39996f
+            drawCircle(WeatherPalette.aqi(aqi), (if (i % 3 == 0) 3.dp else 2.dp).toPx(), center + Offset(cos(a) * d, sin(a) * d))
+        }
+    }
+}
+
+/** A blossom coloured by the pollen level, grey when there is none. */
+@Composable
+private fun Flower(level: Int, modifier: Modifier) {
+    val c = Nimbus.colors
+    val color = if (level == 0) c.textSecondary else WeatherPalette.aqi(level * 25)
+    Canvas(modifier) {
+        val r = size.minDimension / 2
+        for (i in 0 until 6) {
+            rotate(i * 60f) {
+                drawOval(color.copy(alpha = 0.75f), Offset(center.x - r * 0.28f, center.y - r), Size(r * 0.56f, r * 0.95f))
+            }
+        }
+        drawCircle(c.surface, r * 0.3f)
+        drawCircle(c.text, r * 0.18f)
     }
 }
 
