@@ -3,7 +3,6 @@ package app.nimbus
 import app.nimbus.domain.RainScale
 import app.nimbus.domain.lineYs
 import org.junit.Assert.assertEquals
-import app.nimbus.domain.rangeSpan
 import org.junit.Test
 
 class ChartScaleTest {
@@ -30,15 +29,5 @@ class ChartScaleTest {
     @Test fun rainScaleIsLinearAndCapped() {
         assertEquals(0.3f, RainScale.fraction(2.4, RainScale.HOUR_MAX), 0.001f)
         assertEquals(1f, RainScale.fraction(12.0, RainScale.HOUR_MAX), 0f)
-    }
-
-    @Test fun rangeBarFillsItsSlotOnlyForTheWholeRange() {
-        assertEquals(10f to 110f, rangeSpan(0.0, 20.0, 0.0, 20.0, 10f, 110f, 4f))
-        assertEquals(35f to 85f, rangeSpan(5.0, 15.0, 0.0, 20.0, 10f, 110f, 4f))
-    }
-
-    @Test fun flatRangeStaysVisibleInsideItsSlot() {
-        val (top, bottom) = rangeSpan(0.0, 0.0, 0.0, 20.0, 10f, 110f, 4f)
-        assertEquals(106f to 110f, top to bottom)
     }
 }

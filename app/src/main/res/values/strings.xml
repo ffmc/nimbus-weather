@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Nimbus</string>
-    <string name="widget_name">Nimbus</string>
-    <string name="widget_desc">Resizable weather: current conditions, the next hours and the coming days</string>
+    <string name="widget_name">Nimbus Hourly</string>
+    <string name="widget_desc">Current weather and the next hours, with the coming days when large</string>
+    <string name="daily_widget_name">Nimbus Daily</string>
+    <string name="daily_widget_desc">Current weather and the coming days: highs, lows and rain</string>
     <string name="outlook_widget_name">Nimbus Glance</string>
     <string name="outlook_widget_desc">What is coming in the next 12 hours: rain, gusts, heat and temperature drops</string>
 </resources>

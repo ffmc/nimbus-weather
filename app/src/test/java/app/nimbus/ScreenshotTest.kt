@@ -42,6 +42,7 @@ import app.nimbus.ui.components.DetailSheetContent
 import app.nimbus.ui.theme.Nimbus
 import app.nimbus.ui.theme.NimbusTheme
 import app.nimbus.ui.theme.WeatherPalette
+import app.nimbus.widget.DailyWidget
 import app.nimbus.widget.NimbusWidget
 import app.nimbus.widget.OutlookWidget
 import app.nimbus.widget.WidgetModel
@@ -290,10 +291,10 @@ class ScreenshotTest {
     // ---- widgets ----
 
     /** Wraps a Nimbus widget so it renders a fixed model instead of loading data. */
-    private class Fixed(private val inner: GlanceAppWidget, private val model: WidgetModel, private val daily: Boolean) : GlanceAppWidget() {
+    private class Fixed(private val inner: GlanceAppWidget, private val model: WidgetModel) : GlanceAppWidget() {
         override val sizeMode = SizeMode.Exact
         override suspend fun provideGlance(context: Context, id: GlanceId) {
-            provideContent { if (inner is OutlookWidget) inner.Frame(model) else (inner as NimbusWidget).Frame(model, daily) }
+            provideContent { if (inner is OutlookWidget) inner.Frame(model) else (inner as NimbusWidget).Frame(model) }
         }
     }
 
@@ -306,7 +307,7 @@ class ScreenshotTest {
             bundle, SampleData.NOW + 60, UnitFormatter(system),
             TimeFormat(bundle.utcOffsetSeconds, true, Locale.UK), palette, iconSet, plain, plain && !dark, glanceChart = chart,
         )
-        val views = runBlocking { Fixed(inner, model, daily).compose(context, size = DpSize(w.dp, h.dp)) }
+        val views = runBlocking { Fixed(if (daily) DailyWidget() else inner, model).compose(context, size = DpSize(w.dp, h.dp)) }
         val density = context.resources.displayMetrics.density
         val pad = (20 * density).toInt()
         val frame = FrameLayout(context).apply {
@@ -367,6 +368,12 @@ class ScreenshotTest {
     @Test fun widgetCompactLowDark() = widget("widget_compact_low_dark", NimbusWidget(), 330, 90, true)
     @Test fun widgetMediumLight() = widget("widget_medium_light", NimbusWidget(), 360, 170, false)
     @Test fun widgetMediumDailyDark() = widget("widget_medium_daily_dark", NimbusWidget(), 360, 170, true, daily = true)
+    @Test fun dailyLargeDark() = widget("widget_daily_large_dark", NimbusWidget(), 360, 360, true, daily = true)
+    @Test fun dailySmallDark() = widget("widget_daily_small_dark", NimbusWidget(), 170, 170, true, daily = true)
+    @Test fun dailyTallDark() = widget("widget_daily_tall_dark", NimbusWidget(), 170, 380, true, daily = true)
+    @Test fun dailyBigFontDark() = widget("widget_daily_bigfont_dark", NimbusWidget(), 360, 170, true, daily = true, fontScale = 1.3f)
+    @Test fun dailyImperialDark() = widget("widget_daily_imperial_dark", NimbusWidget(), 360, 170, true, daily = true, system = UnitSystem.Imperial)
+    @Test fun dailyPlainLight() = widget("widget_daily_plain_light", NimbusWidget(), 360, 170, false, daily = true, plain = true)
     @Test fun widgetTinyDark() = widget("widget_tiny_dark", NimbusWidget(), 110, 110, true)
     @Test fun widgetNarrowWideDark() = widget("widget_narrow_wide_dark", NimbusWidget(), 250, 120, true)
     @Test fun widgetNarrowTallDark() = widget("widget_narrow_tall_dark", NimbusWidget(), 120, 250, true)

@@ -15,15 +15,15 @@ Built in a Claude Code cloud session on 2026-12-20 for Fran. Package `app.nimbus
 - `domain/` models (`WeatherBundle`, `Place`...), WMO code -> `Condition`, units, `MoonPhase`, `Summary` (natural-language sentences), `TimeFormat`.
 - `data/` `OpenMeteoApi` (forecast, air quality, geocoding), `AlertsApi` (NWS for US, MeteoAlarm for Europe), `SettingsStore` (DataStore: settings, saved cities, last location), `LocationProvider` (fused location + Geocoder), `WeatherRepository` (file cache, 15 min freshness).
 - `ui/` Compose: `home/` (pager of places; `WeatherPage`), `locations/` (search, drag reorder, swipe delete), `settings/`, `components/`, `icons/WeatherIconPainter` (one android.graphics painter used by the app, animated, and by widgets, as bitmaps), `theme/`, `preview/SampleData` (deterministic data for tests).
-- `widget/` Glance widgets: `NimbusWidget` (forecast) and `OutlookWidget` ("Nimbus Glance": next-12-hours headline from `domain/Outlook`, colour by signal), `WidgetRefreshWorker` (WorkManager, also posts alert notifications), `WidgetScheduler`.
+- `widget/` Glance widgets: `NimbusWidget` ("Nimbus Hourly"), `DailyWidget` ("Nimbus Daily", same layout code with a day chart) and `OutlookWidget` ("Nimbus Glance": next-12-hours headline from `domain/Outlook`, colour by signal), `WidgetRefreshWorker` (WorkManager, also posts alert notifications), `WidgetScheduler`.
 - Hand-rolled DI in `NimbusApp.kt` (`AppGraph`); no Hilt/Room/Vico. Saved cities are JSON in DataStore; charts are drawn on Canvas.
 - Data: Open-Meteo, no API key. No other secrets anywhere.
 
 ## Widget layout rules
-- Priority in the left column, most important first: place and temperature, view toggle, high/low, condition, rain chance, rain amount, wind, feels like. Drop from the end when space runs out; shrink temperature and row heights before dropping high/low.
-- The view toggle is one size at every widget size.
+- Priority in the left column, most important first: place and temperature, high/low, condition, feels like, wind (without a chart beside it, rain chance and amount come right after temperature). Feels like is drawn just below the temperature. Drop from the end when space runs out; shrink temperature and row heights before dropping high/low.
+- There is no hourly/daily toggle: they are separate widgets.
 - High/low sits on its own single row just below the condition.
-- No metric goes between the view toggle and the hourly/daily chart on the right. That space stays empty.
+- No metric goes between the left column and the hourly/daily chart on the right. That space stays empty.
 
 ## Commands
 ```sh

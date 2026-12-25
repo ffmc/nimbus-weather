@@ -17,11 +17,3 @@ object RainScale {
     /** Bar height in the unit of [area]; the minimum only keeps a trace visible, so light amounts still differ. */
     fun barHeight(mm: Double, max: Double, area: Float, unit: Float): Float = maxOf(2 * unit, fraction(mm, max) * area)
 }
-
-/** Top and bottom of a vertical [min]-[max] bar in the slot [top]-[bottom], which stands for [lo]-[hi]. */
-fun rangeSpan(min: Double, max: Double, lo: Double, hi: Double, top: Float, bottom: Float, minSize: Float): Pair<Float, Float> {
-    val perDegree = (bottom - top) / (hi - lo).coerceAtLeast(1.0)
-    val end = (bottom - (min - lo) * perDegree).toFloat()
-    val start = minOf((bottom - (max - lo) * perDegree).toFloat(), end - minSize)
-    return start to end
-}
