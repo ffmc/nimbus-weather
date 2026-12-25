@@ -58,9 +58,8 @@ class Outlook(
             fun at(t: Long) = if ((t + bundle.utcOffsetSeconds) % HOUR == 0L) time.hour(t) else time.clock(t)
             fun dated(t: Long) = if (t - now > WINDOW) "${time.weekday(t)} ${at(t)}" else at(t)
 
-            // Open-Meteo's hourly rain, gusts and rain codes describe the hour before the timestamp.
-            val hours = bundle.hourly.filter { it.time > now && it.time <= now + WINDOW + HOUR }.take(12).map {
-                OutlookHour(it.time - HOUR, it.time, it.precipitation, it.precipProbability, it.windGust, it.condition)
+            val hours = bundle.hourly.filter { it.time + HOUR > now && it.time < now + WINDOW }.take(12).map {
+                OutlookHour(it.time, it.time + HOUR, it.precipitation, it.precipProbability, it.windGust, it.condition)
             }
             val hasChance = bundle.hourly.any { it.precipProbability > 0 } || bundle.hourly.none { it.precipitation > 0 }
             val end = hours.lastOrNull()?.end ?: now
@@ -139,7 +138,7 @@ class Outlook(
 
         /** Start, end and name of the first wet spell; dry gaps under an hour do not end it. */
         private fun rain(bundle: WeatherBundle, hours: List<OutlookHour>, hasChance: Boolean, now: Long): Triple<Long, Long, String>? {
-            val quarters = bundle.minutely.map { Span(it.time - 900, it.time, it.intensity >= Intensity.LIGHT) }.filter { it.end > now }
+            val quarters = bundle.minutely.map { Span(it.time, it.time + 900, it.intensity >= Intensity.LIGHT) }.filter { it.end > now }
             val fine = quarters.lastOrNull()?.end ?: now
             val spans = quarters + hours.filter { it.end > fine }.map {
                 Span(maxOf(it.start, fine), it.end, if (hasChance) it.chance >= CHANCE else it.rain >= Intensity.LIGHT)

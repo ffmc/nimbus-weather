@@ -15,7 +15,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import java.util.Locale
 
-/** NOW is 10:00. Hourly rain and gusts cover the hour before their timestamp. */
+/** NOW is 10:00. */
 class OutlookTest {
     private val h = 3600L
 
@@ -28,9 +28,9 @@ class OutlookTest {
         return b.copy(
             fetchedAt = NOW,
             current = b.current.copy(temperature = temp(10)),
-            minutely = b.minutely.map { it.copy(precipitation = if (rain != null && (10 + (it.time - 900 - NOW).floorDiv(h)).toInt() in rain) 0.3 else 0.0) },
+            minutely = b.minutely.map { it.copy(precipitation = if (rain != null && (10 + (it.time - NOW).floorDiv(h)).toInt() in rain) 0.3 else 0.0) },
             hourly = b.hourly.mapIndexed { i, p ->
-                val start = 10 + i - 1
+                val start = 10 + i
                 val wet = rain != null && start in rain
                 p.copy(
                     temperature = temp(10 + i),
@@ -60,7 +60,7 @@ class OutlookTest {
 
     @Test fun rainWithinTwoHoursUsesQuarters() {
         val b = bundle()
-        assertEquals("Rain at 10:30", text(b.copy(minutely = b.minutely.map { it.copy(precipitation = if (it.time > NOW + 1800) 0.3 else 0.0) })).first())
+        assertEquals("Rain at 10:30", text(b.copy(minutely = b.minutely.map { it.copy(precipitation = if (it.time >= NOW + 1800) 0.3 else 0.0) })).first())
     }
 
     @Test fun lowChanceStaysDry() = assertEquals("Dry until tonight", text(bundle(rain = 14..15, chance = 40)).first())

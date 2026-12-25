@@ -2,6 +2,7 @@ package app.nimbus.data
 
 import app.nimbus.domain.AirHour
 import app.nimbus.domain.AirQuality
+import app.nimbus.domain.Condition
 import app.nimbus.domain.CurrentConditions
 import app.nimbus.domain.DayPoint
 import app.nimbus.domain.ForecastModel
@@ -36,9 +37,9 @@ class OpenMeteoApi(private val http: OkHttpClient, private val json: Json) {
             .addQueryParameter("timezone", "auto")
             .addQueryParameter("timeformat", "unixtime")
             .addQueryParameter("forecast_days", "10")
-            .addQueryParameter("forecast_hours", "48")
+            .addQueryParameter("forecast_hours", "49")
             .addQueryParameter("past_hours", "24")
-            .addQueryParameter("forecast_minutely_15", "8")
+            .addQueryParameter("forecast_minutely_15", "9")
             .addQueryParameter("current", CURRENT)
             .addQueryParameter("minutely_15", "precipitation")
             .addQueryParameter("hourly", HOURLY)
@@ -153,27 +154,29 @@ private class ForecastDto(
                 visibility = c.visibility ?: 0.0,
                 uvIndex = c.uvIndex ?: 0.0,
             ),
+            // Each timestamp ends its 15 minutes; the first one is already over.
             minutely = m?.time.orEmpty().mapIndexed { i, t ->
-                MinutePoint(t, m?.precipitation?.getOrNull(i) ?: 0.0)
-            },
+                MinutePoint(t - 900, m?.precipitation?.getOrNull(i) ?: 0.0)
+            }.filter { it.time >= c.time },
+            // Open-Meteo gives rain, chance, gusts and UV for the hour before each timestamp, so an hour takes them from the next one.
             // A shorter-range model returns nulls past its horizon; drop those hours and days.
-            hourly = h?.time.orEmpty().withIndex().filter { (i, _) -> h!!.temperature.at(i, Double.NaN).isFinite() }.map { (i, t) ->
+            hourly = h?.time.orEmpty().withIndex().filter { (i, _) -> h!!.temperature.at(i, Double.NaN).isFinite() && h.temperature.at(i + 1, Double.NaN).isFinite() }.map { (i, t) ->
                 HourPoint(
                     time = t,
                     temperature = h!!.temperature.at(i),
                     feelsLike = h.apparent.at(i),
-                    precipProbability = h.precipProbability.at(i).toInt(),
-                    precipitation = h.precipitation.at(i),
-                    weatherCode = h.weatherCode.at(i).toInt(),
+                    precipProbability = h.precipProbability.at(i + 1).toInt(),
+                    precipitation = h.precipitation.at(i + 1),
+                    weatherCode = h.codeFrom(i),
                     isDay = h.isDay.at(i, 1.0) > 0.5,
                     cloudCover = h.cloudCover.at(i).toInt(),
                     windSpeed = h.windSpeed.at(i),
-                    uvIndex = h.uvIndex.at(i),
+                    uvIndex = h.uvIndex.at(i + 1),
                     windDirection = h.windDirection.at(i).toInt(),
                     humidity = h.humidity.at(i).toInt(),
                     pressure = h.pressure.at(i),
                     visibility = h.visibility.at(i),
-                    windGust = h.windGust.at(i),
+                    windGust = h.windGust.at(i + 1),
                 )
             }.let { all -> all.filter { it.time >= hourStart } },
             past = h?.time.orEmpty().indices.filter { h!!.time!![it] < hourStart }.map { i ->
@@ -182,8 +185,8 @@ private class ForecastDto(
                     temperature = h.temperature.at(i),
                     feelsLike = h.apparent.at(i),
                     precipProbability = 0,
-                    precipitation = h.precipitation.at(i),
-                    weatherCode = h.weatherCode.at(i).toInt(),
+                    precipitation = h.precipitation.at(i + 1),
+                    weatherCode = h.codeFrom(i),
                     isDay = true,
                     windSpeed = h.windSpeed.at(i),
                     uvIndex = 0.0,
@@ -209,6 +212,13 @@ private class ForecastDto(
             },
         )
     }
+}
+
+/** The weather in the hour from index [i]. Rain codes cover the hour before their timestamp, the others are for that moment. */
+private fun HourlyDto.codeFrom(i: Int): Int {
+    val code = weatherCode.at(i).toInt()
+    val next = weatherCode.at(i + 1).toInt()
+    return if (Condition.fromWmo(next).isPrecip || Condition.fromWmo(code).isPrecip) next else code
 }
 
 private fun List<Double?>?.at(i: Int, fallback: Double = 0.0): Double = this?.getOrNull(i) ?: fallback

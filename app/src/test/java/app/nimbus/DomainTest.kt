@@ -61,12 +61,31 @@ class DomainTest {
         assertEquals("Clear.", Summary.nextHour(bundle, SampleData.NOW))
     }
 
+    @Test fun rainGustsAndUvBelongToTheTimeBeforeTheirTimestamp() {
+        val ten = 1797760800L
+        val body = """{"current":{"time":${ten + 900},"temperature_2m":13},
+            "minutely_15":{"time":[${ten + 900},${ten + 1800},${ten + 2700}],"precipitation":[0.9,0.2,0.0]},
+            "hourly":{"time":[${ten - 3600},$ten,${ten + 3600},${ten + 7200},${ten + 10800}],
+            "temperature_2m":[11,12,13,14,15],"precipitation":[0,5,0,2,0],"precipitation_probability":[0,90,10,80,0],
+            "weather_code":[3,61,2,63,0],"wind_gusts_10m":[20,60,30,70,25],"uv_index":[0,1,2,3,4]}}"""
+        val f = OpenMeteoApi(OkHttpClient(), AppJson).parseForecast(body)
+        assertEquals(listOf(ten, ten + 3600, ten + 7200), f.hourly.map { it.time })
+        assertEquals(listOf(12.0, 13.0, 14.0), f.hourly.map { it.temperature })
+        assertEquals(listOf(0.0, 2.0, 0.0), f.hourly.map { it.precipitation })
+        assertEquals(listOf(10, 80, 0), f.hourly.map { it.precipProbability })
+        assertEquals(listOf(30.0, 70.0, 25.0), f.hourly.map { it.windGust })
+        assertEquals(listOf(2.0, 3.0, 4.0), f.hourly.map { it.uvIndex })
+        assertEquals(listOf(2, 63, 0), f.hourly.map { it.weatherCode })
+        assertEquals(5.0, f.past.last().precipitation, 0.0)
+        assertEquals(listOf(ten + 900 to 0.2, ten + 1800 to 0.0), f.minutely.map { it.time to it.precipitation })
+    }
+
     @Test fun parsesRealOpenMeteoResponse() {
         val body = javaClass.classLoader!!.getResource("forecast_lisbon.json")!!.readText()
         val f = OpenMeteoApi(OkHttpClient(), AppJson).parseForecast(body)
-        assertEquals(48, f.hourly.size)
+        assertEquals(47, f.hourly.size)
         assertEquals(10, f.daily.size)
-        assertEquals(8, f.minutely.size)
+        assertEquals(7, f.minutely.size)
         assertTrue(f.current.temperature in -30.0..50.0)
         assertTrue(f.daily.all { it.sunset > it.sunrise })
     }

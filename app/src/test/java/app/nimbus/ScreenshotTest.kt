@@ -389,7 +389,7 @@ class ScreenshotTest {
     /** Overcast morning with rain, gusts, heat, a drop or a warning ahead, as asked. */
     private fun ahead(rain: Boolean = false, gust: Double = 34.0, peak: Double = 18.0, evening: Double = 13.0, warning: Boolean = false): WeatherBundle {
         val b = SampleData.rainy()
-        val mm = mapOf(3 to 0.6, 4 to 0.9, 5 to 0.5, 6 to 0.3, 7 to 0.1)
+        val mm = mapOf(2 to 0.6, 3 to 0.9, 4 to 0.5, 5 to 0.3, 6 to 0.1)
         return b.copy(
             current = b.current.copy(windGust = 34.0),
             minutely = b.minutely.map { it.copy(precipitation = 0.0) },
@@ -398,7 +398,7 @@ class ScreenshotTest {
                 h.copy(
                     precipitation = wet, precipProbability = if (wet > 0) 85 else 10, weatherCode = if (wet > 0) 61 else 3,
                     temperature = if (i in 3..7) peak else if (i > 7) evening else 14.0,
-                    windGust = if (i in 5..8) gust - (i - 6) * (i - 6) else minOf(gust, 34.0) - i % 4,
+                    windGust = if (i in 4..7) gust - (i - 5) * (i - 5) else minOf(gust, 34.0) - i % 4,
                 )
             },
             alerts = if (warning) listOf(b.alerts.first().copy(event = "Orange wind warning", severity = app.nimbus.domain.Severity.Severe, onset = SampleData.NOW + 2 * 3600, expires = SampleData.NOW + 20 * 3600)) else emptyList(),
