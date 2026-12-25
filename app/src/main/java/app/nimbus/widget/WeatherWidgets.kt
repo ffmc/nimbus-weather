@@ -501,14 +501,17 @@ private fun CurrentColumn(
     val temp = m.units.temp(m.temperature)
     val low = inner < 110
     val tempH = (if (low) 40 else 55).sc(fs)
-    val toggleRow = ((if (low) PILL_H_LOW else PILL_H) + 4).sc(fs)
+    val toggleRow = if (low) (PILL_H_LOW + 2).sc(fs) else (PILL_H + 4).sc(fs)
     val hasToggle = daily != null
     var left = inner - 22.sc(fs) - tempH - (if (wind == true) row else 0) -
         (if (hasToggle) toggleRow else if (split) 2 * row else if (rain == true) row else 0)
-    var showRain = if (hasToggle) m.today != null else rain == true && !split
+    var showRain = if (hasToggle) m.today != null && daily == false else rain == true && !split
     if (!hasToggle && rain == null && !split && m.today != null && left >= row) { showRain = true; left -= row }
     val showCond = left >= 26.sc(fs).also { if (left >= it) left -= it }
-    val showHl = width >= 90 && left >= 18.sc(fs).also { if (left >= it && width >= 90) left -= it }
+    val hl = m.today?.let { "H ${m.units.temp(it.tempMax)}  L ${m.units.temp(it.tempMin)}" }
+    val inlineHl = showCond && hl != null && (m.condition.label.length + 3 + hl.length) * 6.6 * fs <= width - 30
+    val gap = if (hasToggle) 8 else 0
+    val showHl = !inlineHl && width >= 90 && left >= 18.sc(fs) + gap.also { if (left >= 18.sc(fs) + it && width >= 90) left -= 18.sc(fs) + it }
     var showWind = wind == true
     if (wind == null && width >= 100 && left >= row) showWind = true
     val amountRow = 16.sc(fs)
@@ -532,9 +535,10 @@ private fun CurrentColumn(
                 Image(icon(m.condition, m.isDay, 72, m.iconSet), contentDescription = null, modifier = GlanceModifier.size(22.dp))
                 Spacer(GlanceModifier.width(if (compact) 3.dp else 6.dp))
                 Text(m.condition.label, style = W.style(if (compact) 12 else 13), maxLines = 1)
+                if (inlineHl && hl != null) Text("  \u00b7  $hl", style = W.style(if (compact) 12 else 13, W.secondary), maxLines = 1)
             }
         }
-        if (showHl) HighLow(m)
+        if (showHl) { HighLow(m); if (hasToggle) Spacer(GlanceModifier.height(gap.dp)) }
         Spacer(GlanceModifier.defaultWeight())
         if (showWind) {
             Row(GlanceModifier.fillMaxWidth().height(row.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -613,7 +617,7 @@ private fun Chart(
                 Cell(hourRow) {}
                 Cell(chart) {}
                 if (lane != null) Image(guideLabels(laneFull, gutter, laneH), contentDescription = null, modifier = GlanceModifier.size(gutter.dp, laneH.dp))
-                rows.forEach { r -> Cell(valueRow) { r.icon?.let { MeasureIcon(it, W.tertiary) } } }
+                rows.forEach { r -> Cell(valueRow) { r.icon?.let { MeasureIcon(it, if (it == R.drawable.ic_wind) W.tertiary else W.precip) } } }
             }
         }
         Column(GlanceModifier.defaultWeight().fillMaxHeight()) {
@@ -684,10 +688,10 @@ private fun HourChart(m: WidgetModel, modifier: GlanceModifier, count: Int, heig
 private fun DayChart(m: WidgetModel, modifier: GlanceModifier, count: Int, height: Int, block: Boolean, showPop: Boolean, widthDp: Int) {
     val days = m.days.take(count)
     if (days.isEmpty()) return
-    val gutter = if (block) gutterFor(widthDp, DAY_GUTTER) else 0
+    val gutter = if (block || showPop) gutterFor(widthDp, DAY_GUTTER) else 0
     val rows = buildList {
-        if (block) add(ChartRow(days.map { amount(m, it.precipSum) }, days.map { W.precip }))
-        if (block || showPop) add(ChartRow(days.map { "${it.precipProbability}%" }, days.map { W.precip }))
+        if (block) add(ChartRow(days.map { amount(m, it.precipSum) }, days.map { W.precip }, icon = R.drawable.ic_precip))
+        if (block || showPop) add(ChartRow(days.map { "${it.precipProbability}%" }, days.map { W.precip }, icon = R.drawable.ic_rain))
     }
     val labels = days.mapIndexed { i, d -> if (i == 0) "Today" else m.time.weekday(d.date + 12 * 3600) }
     Chart(
