@@ -584,7 +584,7 @@ private fun CurrentColumn(
             m.feelsLike?.takeIf { !toggleBeside && temp.length < 4 && width >= 110 }?.let { Text("/${m.units.temp(it)}", style = W.style(15, W.secondary), maxLines = 1, modifier = GlanceModifier.padding(start = 2.dp, bottom = 6.dp)) }
             if (daily != null && toggleBeside) {
                 Spacer(GlanceModifier.defaultWeight())
-                ViewToggle(daily, small = true)
+                ViewToggle(daily)
             }
         }
         if (showCond) {
@@ -613,7 +613,7 @@ private fun CurrentColumn(
             }
         }
         if (daily != null && !toggleBeside) Box(GlanceModifier.fillMaxWidth().height(toggleRow.dp), contentAlignment = Alignment.BottomStart) {
-            ViewToggle(daily, size == LeftSize.Small)
+            ViewToggle(daily)
         }
     }
 }
@@ -622,7 +622,7 @@ private fun CurrentColumn(
 private enum class LeftSize(val place: Int, val temp: Int, val font: Int, val cond: Int, val line: Int, val toggle: Int) {
     Full(22, 55, 42, 26, 18, 30),
     Medium(22, 50, 38, 22, 16, 28),
-    Small(20, 42, 32, 20, 16, 20);
+    Small(20, 42, 32, 20, 16, 28);
 
     val height = place + temp + cond + line + toggle
 }
@@ -782,16 +782,14 @@ private fun pill(widthDp: Int, heightDp: Int, at: Float): ImageProvider {
 
 private const val PILL_W = 52
 private const val PILL_H = 26
-private const val PILL_W_LOW = 40
-private const val PILL_H_LOW = 18
 private val unselectedIcon: androidx.glance.unit.ColorProvider get() = if (Ink.light) W.secondary else provider(0xE6FFFFFF.toInt())
 private val selectedIcon: androidx.glance.unit.ColorProvider get() = if (Ink.light) W.text else provider(0xFF33415C.toInt())
 
 /** Hours and days icons in one pill; the selected one sits on the highlight. Any tap on it switches. */
 @Composable
-private fun ViewToggle(daily: Boolean, small: Boolean = false) {
-    val pw = if (small) PILL_W_LOW else PILL_W
-    val ph = if (small) PILL_H_LOW else PILL_H
+private fun ViewToggle(daily: Boolean) {
+    val pw = PILL_W
+    val ph = PILL_H
     val at = LocalPill.current ?: if (daily) 1f else 0f
     Box(GlanceModifier.size(pw.dp, (ph + 2).dp), contentAlignment = Alignment.CenterStart) {
     Box(GlanceModifier.size(pw.dp, ph.dp).clickable(actionRunCallback<ToggleViewAction>()), contentAlignment = Alignment.CenterStart) {
@@ -804,7 +802,7 @@ private fun ViewToggle(daily: Boolean, small: Boolean = false) {
                         ImageProvider(icon),
                         contentDescription = if (selected) "$label, selected" else "Show ${label.lowercase()}",
                         colorFilter = ColorFilter.tint(if (selected) selectedIcon else unselectedIcon),
-                        modifier = GlanceModifier.size(if (small) 14.dp else 16.dp),
+                        modifier = GlanceModifier.size(16.dp),
                     )
                 }
             }

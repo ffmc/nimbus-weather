@@ -21,6 +21,7 @@ Built in a Claude Code cloud session on 2026-12-20 for Fran. Package `app.nimbus
 
 ## Widget layout rules
 - Priority in the left column, most important first: place and temperature, view toggle, high/low, condition, rain chance, rain amount, wind, feels like. Drop from the end when space runs out; shrink temperature and row heights before dropping high/low.
+- The view toggle is one size at every widget size.
 - High/low sits on its own single row just below the condition.
 - No metric goes between the view toggle and the hourly/daily chart on the right. That space stays empty.
 
