@@ -277,11 +277,12 @@ private fun guideLabels(full: Double, widthDp: Int, heightDp: Int): ImageProvide
 
 /**
  * One weather icon per column, as one bitmap so it spans the columns evenly. Each series is a smooth line; a second
- * one (the lows) has its numbers below it. Two series too short for lines become the numbers alone.
+ * one (the lows) has its numbers below it. Two series too short for lines become the numbers alone. [axis] draws a
+ * thin line along the bottom, to set the temperatures apart from the rain below.
  */
 private fun lineChart(
     icons: List<Pair<Condition, Boolean>>, lines: List<List<Double>>, temps: List<List<Double>>,
-    labels: List<List<String>>, widthDp: Int, heightDp: Int, palette: TempPalette, minRange: Double, iconSet: IconSet,
+    labels: List<List<String>>, widthDp: Int, heightDp: Int, palette: TempPalette, minRange: Double, iconSet: IconSet, axis: Boolean,
 ): ImageProvider {
     val k = 3f
     val w = (widthDp * k).toInt().coerceAtLeast(2)
@@ -293,7 +294,7 @@ private fun lineChart(
     val col = w.toFloat() / n
     val xs = List(n) { (it + 0.5f) * col }
     val short = heightDp < 64
-    val numbersOnly = lines.size > 1 && heightDp < 72
+    val numbersOnly = lines.size > 1 && heightDp < 84
     val iconSize = (if (numbersOnly) 14 else if (short) 16 else if (lines.size > 1) (heightDp * 0.22f).toInt().coerceIn(20, 28) else (heightDp * 0.3f).toInt().coerceIn(22, 32)) * k
     val painter = painter(iconSet)
     icons.forEachIndexed { i, (condition, isDay) ->
@@ -301,6 +302,12 @@ private fun lineChart(
         c.translate(xs[i] - iconSize / 2, 1 * k)
         painter.draw(c, iconSize, iconSize, condition, isDay)
         c.restore()
+    }
+    if (axis) {
+        p.color = Ink.secondary
+        p.alpha = 90
+        c.drawRect(0f, h - k, w.toFloat(), h.toFloat(), p)
+        p.alpha = 255
     }
     if (numbersOnly) {
         val t = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -321,8 +328,8 @@ private fun lineChart(
     t.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
 
     val low = lines.size > 1
-    val top = 1 * k + iconSize + (if (low) 21 else 17) * k
-    val ys = lineYs(lines, top, maxOf(h - (if (low) 20 else 5) * k, top), minRange)
+    val top = 1 * k + iconSize + (if (low) 26 else 17) * k
+    val ys = lineYs(lines, top, maxOf(h - (if (low) 26 else if (axis) 9 else 5) * k, top), minRange)
     lines.indices.forEach { li ->
         val y = ys[li]
         val path = Path().apply {
@@ -480,17 +487,17 @@ private fun DetailLine(res: Int, color: androidx.glance.unit.ColorProvider, text
 }
 
 /** Row heights and temperature size of the left block, roomiest first. */
-private enum class LeftSize(val place: Int, val temp: Int, val font: Int, val feels: Int, val cond: Int, val line: Int, val row: Int) {
-    Full(22, 55, 46, 18, 26, 18, 20),
-    Snug(20, 46, 38, 18, 22, 18, 18),
-    Low(20, 38, 32, 18, 20, 18, 17),
-    Tiny(18, 32, 26, 16, 20, 18, 16);
+private enum class LeftSize(val place: Int, val temp: Int, val font: Int, val feels: Int, val cond: Int, val row: Int) {
+    Full(22, 55, 46, 18, 34, 20),
+    Snug(20, 46, 38, 18, 30, 18),
+    Low(20, 38, 32, 18, 26, 17),
+    Tiny(18, 32, 26, 16, 22, 16);
 
-    val height = place + temp + feels + cond + line
+    val height = place + temp + feels + cond
 }
 
 /**
- * The left block: place, temperature, feels like, condition, high/low, then wind and rain at the bottom.
+ * The left block: place, temperature, feels like, condition, then wind and rain at the bottom.
  * The rows shrink step by step before any is dropped. [rain] adds the day's chance and amount, which then come
  * before the rest; without it the chart beside this block shows them.
  */
@@ -508,16 +515,12 @@ private fun CurrentColumn(m: WidgetModel, modifier: GlanceModifier, inner: Int, 
 
     val rainLines = (left / row).coerceIn(0, wanted)
     left -= rainLines * row
-    val hl = m.today?.let { "H ${m.units.temp(it.tempMax)}  L ${m.units.temp(it.tempMin)}" }
-    val inlineHl = hl != null && (m.condition.label.length + 3 + hl.length) * 6.6 * fs <= width - 30
-    val ownHl = hl != null && !inlineHl && width >= 90
-    // Beside a chart high/low comes before the condition when only one of them fits.
-    val hlFirst = !rain && take(size.line.sc(fs), ownHl)
     val showCond = take(size.cond.sc(fs))
-    val showHl = hlFirst || rain && take(size.line.sc(fs), ownHl)
     val showFeels = take(size.feels.sc(fs), m.feelsLike != null)
     val showWind = take(row, wind && width >= 100)
-    val compact = width < 118 * fs
+    val condFont = if (width < 118 * fs) 12 else 13
+    // The icon gives way to a long condition name.
+    val condIcon = (width - 5 - Paint().apply { textSize = condFont * fs }.measureText(m.condition.label).toInt()).coerceIn(ICON_SLOT, maxOf(size.cond - 2, ICON_SLOT))
     val longest = if (temp.length >= 4) (if (width < 100) 30 else 36) else if (width < 100) 36 else if (width <= LEFT_WIDTH) 42 else 46
     Column(modifier) {
         PlaceLine(m, size.place.sc(fs))
@@ -527,13 +530,11 @@ private fun CurrentColumn(m: WidgetModel, modifier: GlanceModifier, inner: Int, 
             if (showFeels) Text("Feels ${m.units.temp(m.feelsLike!!)}", style = W.style(if (size == LeftSize.Tiny) 12 else 13, W.secondary), maxLines = 1)
             if (showCond) {
                 Row(GlanceModifier.fillMaxWidth().height(size.cond.sc(fs).dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconSlot { Image(icon(m.condition, m.isDay, 72, m.iconSet), contentDescription = null, modifier = GlanceModifier.size(ICON_SLOT.dp)) }
+                    Image(icon(m.condition, m.isDay, 96, m.iconSet), contentDescription = null, modifier = GlanceModifier.size(condIcon.dp))
                     Spacer(GlanceModifier.width(3.dp))
-                    Text(m.condition.label, style = W.style(if (compact) 12 else 13), maxLines = 1)
-                    if (inlineHl) Text("  \u00b7  $hl", style = W.style(if (compact) 12 else 13, W.secondary), maxLines = 1)
+                    Text(m.condition.label, style = W.style(condFont), maxLines = 1)
                 }
             }
-            if (showHl) Text(hl!!, style = W.style(13, W.secondary), maxLines = 1)
         }
         Spacer(GlanceModifier.defaultWeight())
         if (showWind) {
@@ -597,7 +598,7 @@ private fun Chart(
                 }
             }
             Image(
-                lineChart(icons, lines, temps, lineLabels, widthDp - gutter, chart, palette, minRange, iconSet),
+                lineChart(icons, lines, temps, lineLabels, widthDp - gutter, chart, palette, minRange, iconSet, axis = lane != null || rows.isNotEmpty()),
                 contentDescription = icons.joinToString { it.first.label },
                 contentScale = ContentScale.FillBounds,
                 modifier = GlanceModifier.fillMaxWidth().height(chart.dp),
@@ -770,7 +771,7 @@ private fun Content(m: WidgetModel, daily: Boolean) {
         }
         return
     }
-    val top = 145.sc(fs)
+    val top = 150.sc(fs)
     if (daily && inner >= top + 150.sc(fs)) {
         // Tall enough to stack: the days get the full width, so more of them fit.
         Column(GlanceModifier.fillMaxSize()) {

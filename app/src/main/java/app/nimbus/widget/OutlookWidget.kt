@@ -323,7 +323,8 @@ private fun Wide(d: Draw, w: Int, h: Int) {
     }
 }
 
-private class Metric(val icon: Int?, val name: String, val value: String, val extra: String = "")
+/** [low] follows the value behind its own icon. */
+private class Metric(val icon: Int, val name: String, val value: String, val extra: String = "", val low: String? = null)
 
 /** Rain over the next 12 hours, wind and humidity now, and today's high and low, as many as fit from the left. */
 @Composable
@@ -337,43 +338,49 @@ private fun Numbers(d: Draw, w: Int) {
     val steady = m.units.windValue(hour?.windSpeed ?: current.windSpeed)
     val gust = m.units.windValue(hour?.windGust ?: current.windGust)
     val wind = if (gust > steady) "$steady–$gust" else "$steady"
-    val size = if (w < 180) 15 else 16
+    val size = if (w < 340) 15 else 16
 
     fun metrics(amounts: Boolean, wind: String, unit: String = "") = listOfNotNull(
         Metric(R.drawable.ic_rain, "Rain", chance ?: amount, if (amounts && chance != null) amount else ""),
         Metric(R.drawable.ic_wind, "Wind", wind, unit),
         Metric(R.drawable.ic_humidity, "Humidity", "${hour?.humidity ?: current.humidity}%"),
-        m.today?.let { Metric(null, "High and low", "H ${m.units.temp(it.tempMax)}", "L ${m.units.temp(it.tempMin)}") },
+        m.today?.let { Metric(R.drawable.ic_high, "High", m.units.temp(it.tempMax), low = m.units.temp(it.tempMin)) },
     )
-    fun width(x: Metric) = (if (x.icon != null) 22f else 0f) + d.width(x.value, size, medium = true) + if (x.extra.isNotEmpty()) d.width(x.extra, size) + 5 else 0f
+    fun width(x: Metric) = (if (x.low != null) 15f else 22f) + d.width(x.value, size, medium = true) +
+        (if (x.extra.isNotEmpty()) d.width(x.extra, size) + 5 else 0f) + if (x.low != null) d.width(x.low, size, medium = true) + 19 else 0f
     fun fitting(list: List<Metric>) = list.indices.reversed().map { list.take(it + 1) }.firstOrNull { l -> l.sumOf { width(it).toDouble() } + TIGHT_GAP * (l.size - 1) <= w }.orEmpty()
 
-    // Rain and wind keep their details before humidity and high/low get a place.
-    val shown = listOf(
+    // The rain amount, then the wind unit, make way when that lets all four in. Otherwise rain and wind keep their details.
+    val all = listOf(metrics(true, wind, m.units.windUnit), metrics(false, wind, m.units.windUnit), metrics(false, wind))
+    val shown = all.map(::fitting).firstOrNull { it.size == 4 } ?: listOf(
         metrics(true, wind, m.units.windUnit),
         metrics(true, wind),
         metrics(false, wind),
         metrics(false, "$steady"),
-    ).map(::fitting).let { all -> all.firstOrNull { it.size >= 3 } ?: all.firstOrNull { it.size >= 2 } ?: all.last() }
+    ).map(::fitting).let { sets -> sets.firstOrNull { it.size >= 3 } ?: sets.firstOrNull { it.size >= 2 } ?: sets.last() }
     val spare = w - shown.sumOf { width(it).toDouble() }
     val gap = if (shown.size > 1) (spare / (shown.size - 1)).toInt().coerceIn(TIGHT_GAP, METRIC_GAP) else 0
     Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         shown.forEachIndexed { i, x ->
             // Glance caps a Row at 10 children, so each metric gets its own.
             Row(GlanceModifier.padding(start = if (i > 0) gap.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (x.icon != null) {
-                    Mark(d, x.icon, 17, x.name)
-                    Spacer(GlanceModifier.width(5.dp))
-                }
+                Mark(d, x.icon, if (x.low != null) 14 else 17, x.name)
+                Spacer(GlanceModifier.width(if (x.low != null) 1.dp else 5.dp))
                 Text(x.value, style = d.style(size, medium = true), maxLines = 1)
                 if (x.extra.isNotEmpty()) Text(x.extra, style = d.style(size, soft = true), maxLines = 1, modifier = GlanceModifier.padding(start = 5.dp))
+                if (x.low != null) {
+                    Spacer(GlanceModifier.width(4.dp))
+                    Mark(d, R.drawable.ic_low, 14, "Low")
+                    Spacer(GlanceModifier.width(1.dp))
+                    Text(x.low, style = d.style(size, medium = true), maxLines = 1)
+                }
             }
         }
     }
 }
 
 private const val METRIC_GAP = 14
-private const val TIGHT_GAP = 9
+private const val TIGHT_GAP = 7
 
 /** Draws the chart for the next 12 hours: rain bars over a line of gusts, or a line of temperatures. */
 private class ChartPainter(private val d: Draw, private val widthDp: Int, private val heightDp: Int) {

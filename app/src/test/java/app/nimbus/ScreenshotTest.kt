@@ -423,6 +423,8 @@ class ScreenshotTest {
     @Test fun outlookMediumCalmDark() = outlook("medium_calm_dark", 360, 170, true, ahead())
     @Test fun outlookMediumCalmLight() = outlook("medium_calm_light", 360, 170, false, ahead())
     @Test fun outlookMediumMarkDark() = outlook("medium_mark_dark", 360, 170, true, ahead(warning = true).let { b -> b.copy(alerts = b.alerts.map { it.copy(onset = SampleData.NOW - 7200) }) })
+    @Test fun outlookWideHighLowDark() = outlook("wide_highlow_dark", 450, 170, true, wetAndWindy())
+    @Test fun outlookWideHighLowLight() = outlook("wide_highlow_light", 420, 170, false, ahead())
     @Test fun outlookSmallRainDark() = outlook("small_rain_dark", 170, 170, true, wetAndWindy())
     @Test fun outlookSmallGustsLight() = outlook("small_gusts_light", 170, 170, false, ahead(gust = 55.0))
     @Test fun outlookSmallWarningDark() = outlook("small_warning_dark", 170, 170, true, ahead(warning = true))

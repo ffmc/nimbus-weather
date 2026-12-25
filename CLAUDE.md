@@ -20,9 +20,10 @@ Built in a Claude Code cloud session on 2026-12-20 for Fran. Package `app.nimbus
 - Data: Open-Meteo, no API key. No other secrets anywhere.
 
 ## Widget layout rules
-- Priority in the left column, most important first: place and temperature, high/low, condition, feels like, wind (without a chart beside it, rain chance and amount come right after temperature). Feels like is drawn just below the temperature. Drop from the end when space runs out; shrink temperature and row heights before dropping high/low.
+- Priority in the left column, most important first: place and temperature, condition, feels like, wind (without a chart beside it, rain chance and amount come right after temperature). Feels like is drawn just below the temperature. Drop from the end when space runs out; shrink temperature and row heights before dropping rows.
 - There is no hourly/daily toggle: they are separate widgets.
-- High/low sits on its own single row just below the condition.
+- Nimbus Hourly and Daily show no H/L text in the left column.
+- A thin line separates the temperature chart from the rain below it.
 - No metric goes between the left column and the hourly/daily chart on the right. That space stays empty.
 
 ## Commands
