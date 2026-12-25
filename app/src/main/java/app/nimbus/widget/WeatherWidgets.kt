@@ -76,6 +76,7 @@ import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
 import app.nimbus.MainActivity
 import app.nimbus.R
+import app.nimbus.data.DarkStyle
 import app.nimbus.domain.Condition
 import app.nimbus.domain.DayPoint
 import app.nimbus.domain.HourPoint
@@ -106,6 +107,7 @@ class WidgetModel(
     /** A plain dark or light background instead of the weather sky; [light] picks which. */
     val plain: Boolean = false,
     val light: Boolean = false,
+    val grey: Boolean = false,
 ) {
     val hours: List<HourPoint> = bundle.hourly.filter { it.time + 3600 > now }
     val days: List<DayPoint> = bundle.daily.filter { it.date + 86400 > now }
@@ -137,8 +139,9 @@ object WidgetData {
             time = TimeFormat(bundle.utcOffsetSeconds, DateFormat.is24HourFormat(context)),
             palette = g.settings.current().tempPalette,
             iconSet = g.settings.current().iconSet,
-            plain = !g.settings.current().weatherBackground,
-            light = !g.settings.current().weatherBackground &&
+            grey = g.settings.current().darkStyle == DarkStyle.Grey,
+            plain = !g.settings.current().widgetWeatherBackground,
+            light = !g.settings.current().widgetWeatherBackground &&
                 (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) != Configuration.UI_MODE_NIGHT_YES,
         )
     }
@@ -426,7 +429,7 @@ class NimbusWidget : GlanceAppWidget() {
         Ink.light = model?.plain == true && model.light
         val w = (size.width.value * 2).toInt().coerceAtLeast(2)
         val h = (size.height.value * 2).toInt().coerceAtLeast(2)
-        val sky = if (model?.plain == true) SkyBackground.plain(w, h, 48f, model.light)
+        val sky = if (model?.plain == true) SkyBackground.plain(w, h, 48f, model.light, model.grey)
         else SkyBackground.bitmap(w, h, 48f, model?.condition ?: Condition.PartlyCloudy, model?.isDay ?: true)
         Box(GlanceModifier.fillMaxSize().clickable(actionStartActivity<MainActivity>())) {
             Image(ImageProvider(sky), contentDescription = null, contentScale = ContentScale.FillBounds, modifier = GlanceModifier.fillMaxSize())

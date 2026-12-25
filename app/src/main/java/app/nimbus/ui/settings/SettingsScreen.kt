@@ -38,8 +38,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -55,7 +53,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.Role
 import app.nimbus.R
+import app.nimbus.data.DarkStyle
 import app.nimbus.data.Settings
 import app.nimbus.data.ThemeMode
 import app.nimbus.domain.HomeCard
@@ -89,6 +95,8 @@ fun SettingsScreen(
     onIconSet: (IconSet) -> Unit = {},
     onForecastModel: (ForecastModel) -> Unit = {},
     onWeatherBackground: (Boolean) -> Unit = {},
+    onWidgetWeatherBackground: (Boolean) -> Unit = {},
+    onDarkStyle: (DarkStyle) -> Unit = {},
 ) {
     val c = Nimbus.colors
     var page by rememberSaveable { mutableStateOf<Page?>(null) }
@@ -115,12 +123,24 @@ fun SettingsScreen(
                         )
                         Spacer(Modifier.height(8.dp))
                         Text("System follows your phone's dark mode setting.", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                        Spacer(Modifier.height(16.dp))
+                        Text("Dark shade", style = MaterialTheme.typography.bodyMedium, color = c.text)
+                        Spacer(Modifier.height(8.dp))
+                        Segmented(listOf("Black" to DarkStyle.Black, "Grey" to DarkStyle.Grey), settings.darkStyle, onDarkStyle)
                     }
-                    Group("Home background") {
+                    Group("App background") {
                         Segmented(listOf("Weather" to true, "Light / dark" to false), settings.weatherBackground, onWeatherBackground)
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            "Weather matches the sky on the home screen and widgets. Light / dark keeps them a plain colour that follows the phone's dark mode.",
+                            "Weather matches the sky. Light / dark is a plain colour that follows the theme above.",
+                            style = MaterialTheme.typography.bodySmall, color = c.textSecondary,
+                        )
+                    }
+                    Group("Widget background") {
+                        Segmented(listOf("Weather" to true, "Light / dark" to false), settings.widgetWeatherBackground, onWidgetWeatherBackground)
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "Light / dark widgets follow the phone's dark mode.",
                             style = MaterialTheme.typography.bodySmall, color = c.textSecondary,
                         )
                     }
@@ -144,7 +164,7 @@ fun SettingsScreen(
                                     color = if (selected) c.text else c.textSecondary,
                                     modifier = Modifier.weight(1f).padding(start = 14.dp),
                                 )
-                                if (selected) Icon(Icons.Filled.Check, contentDescription = "Selected", tint = c.precip)
+                                SelectMark(selected)
                             }
                         }
                     }
@@ -166,7 +186,7 @@ fun SettingsScreen(
                                         color = if (selected) c.text else c.textSecondary,
                                         modifier = Modifier.weight(1f).padding(start = 14.dp),
                                     )
-                                    if (selected) Icon(Icons.Filled.Check, contentDescription = "Selected", tint = c.precip)
+                                    SelectMark(selected)
                                 }
                             }
                         }
@@ -176,10 +196,9 @@ fun SettingsScreen(
                         settings.cardOrder.forEachIndexed { i, card ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(card.label, style = MaterialTheme.typography.bodyMedium, color = c.text, modifier = Modifier.weight(1f))
-                                Switch(
+                                SlimSwitch(
                                     checked = card !in settings.hiddenCards,
                                     onCheckedChange = { onCardHidden(card, !it) },
-                                    colors = SwitchDefaults.colors(checkedTrackColor = c.precip),
                                 )
                                 IconButton(
                                     onClick = { onCardOrder(settings.cardOrder.moved(i, i - 1)) },
@@ -213,7 +232,7 @@ fun SettingsScreen(
                                     Text(model.label, style = MaterialTheme.typography.bodyMedium, color = if (selected) c.text else c.textSecondary)
                                     Text(model.detail, style = MaterialTheme.typography.bodySmall, color = c.textTertiary)
                                 }
-                                if (selected) Icon(Icons.Filled.Check, contentDescription = "Selected", tint = c.precip)
+                                SelectMark(selected)
                             }
                         }
                         Spacer(Modifier.height(8.dp))
@@ -245,10 +264,9 @@ fun SettingsScreen(
                                     style = MaterialTheme.typography.bodySmall, color = c.textSecondary,
                                 )
                             }
-                            Switch(
+                            SlimSwitch(
                                 checked = settings.alertNotifications,
                                 onCheckedChange = onAlerts,
-                                colors = SwitchDefaults.colors(checkedTrackColor = c.precip),
                             )
                         }
                     }
@@ -353,5 +371,30 @@ private fun <T> Segmented(options: List<Pair<String, T>>, selected: T, onSelect:
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun SlimSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    val c = Nimbus.colors
+    val track by animateColorAsState(if (checked) c.control else c.divider, label = "track")
+    val knob by animateDpAsState(if (checked) 18.dp else 0.dp, label = "knob")
+    // The touch area is larger than the drawn switch.
+    Box(Modifier.toggleable(checked, role = Role.Switch, onValueChange = onCheckedChange).padding(horizontal = 4.dp, vertical = 13.dp)) {
+        Box(Modifier.size(40.dp, 22.dp).clip(CircleShape).background(track).padding(2.dp)) {
+            Box(Modifier.offset(x = knob).size(18.dp).clip(CircleShape).background(Color.White))
+        }
+    }
+}
+
+@Composable
+private fun SelectMark(selected: Boolean) {
+    val c = Nimbus.colors
+    if (selected) {
+        Box(Modifier.size(20.dp).clip(CircleShape).background(c.control), contentAlignment = Alignment.Center) {
+            Icon(Icons.Filled.Check, contentDescription = "Selected", tint = Color.White, modifier = Modifier.size(14.dp))
+        }
+    } else {
+        Box(Modifier.size(20.dp).border(1.5.dp, c.textTertiary, CircleShape))
     }
 }

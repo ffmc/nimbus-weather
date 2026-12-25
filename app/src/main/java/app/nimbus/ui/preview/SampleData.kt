@@ -17,10 +17,10 @@ import kotlin.math.sin
 object SampleData {
     /** 2026-12-20 10:00 UTC. */
     const val NOW = 1797760800L
-    private const val OFFSET = 0 // Lisbon in winter
+    private const val OFFSET = 0 // Porto in winter
 
-    val lisbon = Place("geo:2267057", "Lisbon", "Lisbon", null, "Portugal", "PT", 38.7167, -9.1333)
-    val current = lisbon.copy(id = Place.CURRENT_ID)
+    val porto = Place("geo:2735943", "Porto", "Porto", null, "Portugal", "PT", 41.1496, -8.6109)
+    val current = porto.copy(id = Place.CURRENT_ID)
 
     /** Showers arriving within the hour, clearing by evening. */
     fun rainy(place: Place = current): WeatherBundle {
@@ -92,7 +92,7 @@ object SampleData {
     }
 
     /** A clear, calm night. */
-    fun clearNight(place: Place = lisbon.copy(id = "geo:5128581", name = "New York", region = "New York", country = "United States", countryCode = "US")): WeatherBundle {
+    fun clearNight(place: Place = porto.copy(id = "geo:5128581", name = "New York", region = "New York", country = "United States", countryCode = "US")): WeatherBundle {
         val base = rainy(place)
         return base.copy(
             current = base.current.copy(weatherCode = 0, isDay = false, temperature = -2.4, feelsLike = -6.0, humidity = 55, visibility = 30000.0),

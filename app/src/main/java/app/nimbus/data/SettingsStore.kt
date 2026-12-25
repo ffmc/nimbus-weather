@@ -21,6 +21,8 @@ import kotlinx.serialization.builtins.ListSerializer
 
 enum class ThemeMode { System, Light, Dark }
 
+enum class DarkStyle { Black, Grey }
+
 data class Settings(
     val units: UnitSystem = UnitSystem.Metric,
     val theme: ThemeMode = ThemeMode.System,
@@ -32,6 +34,8 @@ data class Settings(
     val iconSet: IconSet = IconSet.Soft,
     val forecastModel: ForecastModel = ForecastModel.Best,
     val weatherBackground: Boolean = true,
+    val widgetWeatherBackground: Boolean = true,
+    val darkStyle: DarkStyle = DarkStyle.Black,
     val hiddenCards: Set<HomeCard> = emptySet(),
     val dismissedAlerts: Set<String> = emptySet(),
 )
@@ -52,6 +56,8 @@ class SettingsStore(private val context: Context) {
         val iconSet = stringPreferencesKey("icon_set")
         val forecastModel = stringPreferencesKey("forecast_model")
         val weatherBackground = booleanPreferencesKey("weather_background")
+        val widgetWeatherBackground = booleanPreferencesKey("widget_weather_background")
+        val darkStyle = stringPreferencesKey("dark_style")
         val hiddenCards = stringSetPreferencesKey("hidden_cards")
         val dismissedAlerts = stringSetPreferencesKey("dismissed_alerts")
         val places = stringPreferencesKey("saved_places")
@@ -71,6 +77,8 @@ class SettingsStore(private val context: Context) {
             iconSet = p[Keys.iconSet]?.let { runCatching { IconSet.valueOf(it) }.getOrNull() } ?: IconSet.Soft,
             forecastModel = p[Keys.forecastModel]?.let { runCatching { ForecastModel.valueOf(it) }.getOrNull() } ?: ForecastModel.Best,
             weatherBackground = p[Keys.weatherBackground] ?: true,
+            widgetWeatherBackground = p[Keys.widgetWeatherBackground] ?: true,
+            darkStyle = p[Keys.darkStyle]?.let { runCatching { DarkStyle.valueOf(it) }.getOrNull() } ?: DarkStyle.Black,
             hiddenCards = HomeCard.parseSet(p[Keys.hiddenCards]),
             dismissedAlerts = p[Keys.dismissedAlerts].orEmpty(),
         )
@@ -88,6 +96,8 @@ class SettingsStore(private val context: Context) {
     suspend fun setTempPalette(palette: TempPalette) = store.edit { it[Keys.tempPalette] = palette.name }
     suspend fun setIconSet(set: IconSet) = store.edit { it[Keys.iconSet] = set.name }
     suspend fun setWeatherBackground(on: Boolean) = store.edit { it[Keys.weatherBackground] = on }
+    suspend fun setWidgetWeatherBackground(on: Boolean) = store.edit { it[Keys.widgetWeatherBackground] = on }
+    suspend fun setDarkStyle(style: DarkStyle) = store.edit { it[Keys.darkStyle] = style.name }
     suspend fun setForecastModel(model: ForecastModel) = store.edit { it[Keys.forecastModel] = model.name }
     suspend fun setTenDays(on: Boolean) = store.edit { it[Keys.tenDays] = on }
 

@@ -23,6 +23,8 @@ data class NimbusColors(
     val precip: Color,
     val precipSoft: Color,
     val accent: Color,
+    /** Switches and selection marks. */
+    val control: Color,
 )
 
 val LightNimbus = NimbusColors(
@@ -37,6 +39,7 @@ val LightNimbus = NimbusColors(
     precip = Color(0xFF3D86DA),
     precipSoft = Color(0x333D86DA),
     accent = Color(0xFFF2A93B),
+    control = Color(0xFF1F9E87),
 )
 
 val DarkNimbus = NimbusColors(
@@ -51,6 +54,15 @@ val DarkNimbus = NimbusColors(
     precip = Color(0xFF5EA2F0),
     precipSoft = Color(0x405EA2F0),
     accent = Color(0xFFFFB84D),
+    control = Color(0xFF2FB89F),
+)
+
+val GreyNimbus = DarkNimbus.copy(
+    background = Color(0xFF1E1F22),
+    surface = Color(0xFF2A2C30),
+    surfaceRaised = Color(0xFF35383D),
+    textTertiary = Color(0xFF6C727C),
+    divider = Color(0xFF3E4147),
 )
 
 val LocalNimbusColors = staticCompositionLocalOf { DarkNimbus }
@@ -60,8 +72,8 @@ object Nimbus {
 }
 
 @Composable
-fun NimbusTheme(dark: Boolean, content: @Composable () -> Unit) {
-    val c = if (dark) DarkNimbus else LightNimbus
+fun NimbusTheme(dark: Boolean, grey: Boolean = false, content: @Composable () -> Unit) {
+    val c = if (!dark) LightNimbus else if (grey) GreyNimbus else DarkNimbus
     val scheme = if (dark) {
         darkColorScheme(
             primary = c.precip, onPrimary = Color.White,

@@ -264,10 +264,15 @@ class ScreenshotTest {
     @Test fun settingsHomeScreenDark() = settingsPage("Home screen", "settings_home_dark")
     @Test fun settingsForecastDark() = settingsPage("Forecast model", "settings_forecast_dark")
 
-    private fun settingsPage(row: String, name: String) {
+    @Test fun settingsAppearancePlainGrey() = settingsPage(
+        "Appearance", "settings_appearance_grey",
+        app.nimbus.data.Settings(weatherBackground = false, widgetWeatherBackground = false, darkStyle = app.nimbus.data.DarkStyle.Grey),
+    )
+
+    private fun settingsPage(row: String, name: String, settings: app.nimbus.data.Settings = app.nimbus.data.Settings()) {
         compose.setContent {
-            NimbusTheme(true) {
-                app.nimbus.ui.settings.SettingsScreen(app.nimbus.data.Settings(), {}, {}, {}, {}, {}, { _, _ -> }, {}, {})
+            NimbusTheme(true, grey = settings.darkStyle == app.nimbus.data.DarkStyle.Grey) {
+                app.nimbus.ui.settings.SettingsScreen(settings, {}, {}, {}, {}, {}, { _, _ -> }, {}, {})
             }
         }
         compose.onNodeWithText(row).performClick()
