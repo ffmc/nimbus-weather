@@ -38,7 +38,9 @@ A free, open-source Android weather app with Home Screen widgets and a minute-by
 
 ## Widgets
 
-One resizable widget: the layout adapts to its size, from a small 2x2 square to a large 4x4 with the daily forecast. On wider sizes, the hours/days pill in the corner switches between the two; tap it once. Widgets refresh every 30 minutes by default (30 min, 1 hour or 2 hours in Settings), and tapping one opens the app.
+Two resizable widgets. **Nimbus** shows current conditions with the forecast: the layout adapts to its size, from a small 2x2 square to a large 4x4 with the daily forecast. On wider sizes, the hours/days pill in the corner switches between the two; tap it once. Widgets refresh every 30 minutes by default (30 min, 1 hour or 2 hours in Settings), and tapping one opens the app.
+
+**Nimbus Glance** says what is coming in the next 12 hours in one or two lines, and its background colour shows which kind: red for severe official warnings, amber for gusts from 50 km/h, blue for rain, orange for 32° or more, violet for a drop of 6° within 3 hours, and neutral when nothing is coming. It goes from 2x1 to 4x4, where it adds a rain and gust chart. You choose which alerts it shows when you add it, and can change them later in Settings > Widgets.
 
 Widgets show your current location (the last one the app saw), or your first saved city if location is off.
 

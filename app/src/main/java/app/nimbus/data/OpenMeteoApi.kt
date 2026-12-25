@@ -113,7 +113,7 @@ class OpenMeteoApi(private val http: OkHttpClient, private val json: Json) {
             "weather_code,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m," +
             "visibility,dew_point_2m,uv_index"
         const val HOURLY = "temperature_2m,apparent_temperature,precipitation_probability,precipitation," +
-            "weather_code,is_day,cloud_cover,wind_speed_10m,wind_direction_10m,uv_index,relative_humidity_2m,pressure_msl,visibility"
+            "weather_code,is_day,cloud_cover,wind_speed_10m,wind_direction_10m,uv_index,relative_humidity_2m,pressure_msl,visibility,wind_gusts_10m"
         const val POLLEN = "alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,olive_pollen,ragweed_pollen"
         const val DAILY = "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max," +
             "precipitation_sum,sunrise,sunset,uv_index_max,wind_speed_10m_max,wind_direction_10m_dominant"
@@ -173,6 +173,7 @@ private class ForecastDto(
                     humidity = h.humidity.at(i).toInt(),
                     pressure = h.pressure.at(i),
                     visibility = h.visibility.at(i),
+                    windGust = h.windGust.at(i),
                 )
             }.let { all -> all.filter { it.time >= hourStart } },
             past = h?.time.orEmpty().indices.filter { h!!.time!![it] < hourStart }.map { i ->
@@ -252,6 +253,7 @@ private class HourlyDto(
     @SerialName("relative_humidity_2m") val humidity: List<Double?>? = null,
     @SerialName("pressure_msl") val pressure: List<Double?>? = null,
     val visibility: List<Double?>? = null,
+    @SerialName("wind_gusts_10m") val windGust: List<Double?>? = null,
 )
 
 @Serializable

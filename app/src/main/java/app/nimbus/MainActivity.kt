@@ -178,6 +178,12 @@ class MainActivity : ComponentActivity() {
                                         WidgetUpdater.updateAll(context)
                                     }
                                 },
+                                onHiddenSignals = {
+                                    scope.launch {
+                                        graph.settings.setHiddenSignals(it)
+                                        WidgetUpdater.updateAll(context)
+                                    }
+                                },
                                 onTempPalette = { palette ->
                                     scope.launch {
                                         graph.settings.setTempPalette(palette)

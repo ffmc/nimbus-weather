@@ -65,7 +65,10 @@ import app.nimbus.data.DarkStyle
 import app.nimbus.data.Settings
 import app.nimbus.data.ThemeMode
 import app.nimbus.domain.HomeCard
+import app.nimbus.domain.Outlook
+import app.nimbus.domain.Signal
 import app.nimbus.domain.TempPalette
+import app.nimbus.domain.UnitFormatter
 import app.nimbus.domain.UnitSystem
 import app.nimbus.ui.components.NimbusCard
 import app.nimbus.ui.components.SectionLabel
@@ -97,6 +100,7 @@ fun SettingsScreen(
     onWeatherBackground: (Boolean) -> Unit = {},
     onWidgetWeatherBackground: (Boolean) -> Unit = {},
     onDarkStyle: (DarkStyle) -> Unit = {},
+    onHiddenSignals: (Set<Signal>) -> Unit = {},
 ) {
     val c = Nimbus.colors
     var page by rememberSaveable { mutableStateOf<Page?>(null) }
@@ -251,6 +255,7 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.bodySmall, color = c.textSecondary,
                         )
                     }
+                    Group("Nimbus Glance alerts") { SignalSwitches(settings.hiddenSignals, settings.units, onHiddenSignals) }
                     }
                     Page.Notifications -> {
                     Group("Severe weather") {
@@ -287,6 +292,30 @@ fun SettingsScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+/** Which alerts the Nimbus Glance widget shows. */
+@Composable
+internal fun SignalSwitches(hidden: Set<Signal>, system: UnitSystem, onChange: (Set<Signal>) -> Unit) {
+    val c = Nimbus.colors
+    val units = UnitFormatter(system)
+    Signal.alerts.forEach { signal ->
+        val detail = when (signal) {
+            Signal.Warning -> "Official warnings, severe and extreme only"
+            Signal.Gusts -> "${units.wind(Outlook.GUST)} or more"
+            Signal.Rain -> "${Outlook.CHANCE}% chance or more"
+            Signal.Heat -> "${units.temp(Outlook.HEAT)} or more"
+            Signal.Drop -> "${units.tempValue(Outlook.DROP) - units.tempValue(0.0)}° or more within 3 hours"
+            Signal.Calm -> ""
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(signal.label, style = MaterialTheme.typography.bodyMedium, color = c.text)
+                Text(detail, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+            }
+            SlimSwitch(checked = signal !in hidden, onCheckedChange = { onChange(if (it) hidden - signal else hidden + signal) })
         }
     }
 }

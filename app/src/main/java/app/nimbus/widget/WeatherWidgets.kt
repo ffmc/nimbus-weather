@@ -81,7 +81,9 @@ import app.nimbus.domain.Condition
 import app.nimbus.domain.DayPoint
 import app.nimbus.domain.HourPoint
 import app.nimbus.domain.Intensity
+import app.nimbus.domain.Outlook
 import app.nimbus.domain.RainScale
+import app.nimbus.domain.Signal
 import app.nimbus.domain.TempPalette
 import app.nimbus.domain.TimeFormat
 import app.nimbus.domain.UnitFormatter
@@ -108,17 +110,19 @@ class WidgetModel(
     val plain: Boolean = false,
     val light: Boolean = false,
     val grey: Boolean = false,
+    val hiddenSignals: Set<Signal> = emptySet(),
 ) {
     val hours: List<HourPoint> = bundle.hourly.filter { it.time + 3600 > now }
     val days: List<DayPoint> = bundle.daily.filter { it.date + 86400 > now }
 
     /** Current conditions, or the forecast for this hour if the data is old. */
-    private val stale = now - bundle.fetchedAt > 90 * 60
+    val stale = now - bundle.fetchedAt > 90 * 60
     val temperature: Double = if (stale) hours.firstOrNull()?.temperature ?: bundle.current.temperature else bundle.current.temperature
     val condition: Condition = if (stale) hours.firstOrNull()?.condition ?: bundle.current.condition else bundle.current.condition
     val isDay: Boolean = if (stale) hours.firstOrNull()?.isDay ?: bundle.current.isDay else bundle.current.isDay
     val today: DayPoint? = days.firstOrNull()
     val feelsLike: Double? = if (stale) null else bundle.current.feelsLike
+    val outlook: Outlook by lazy { Outlook.of(bundle, now, units, time, hiddenSignals) }
 }
 
 object WidgetData {
@@ -139,6 +143,7 @@ object WidgetData {
             time = TimeFormat(bundle.utcOffsetSeconds, DateFormat.is24HourFormat(context)),
             palette = g.settings.current().tempPalette,
             iconSet = g.settings.current().iconSet,
+            hiddenSignals = g.settings.current().hiddenSignals,
             grey = g.settings.current().darkStyle == DarkStyle.Grey,
             plain = !g.settings.current().widgetWeatherBackground,
             light = !g.settings.current().widgetWeatherBackground &&

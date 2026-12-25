@@ -3,4 +3,6 @@
     <string name="app_name">Nimbus</string>
     <string name="widget_name">Nimbus</string>
     <string name="widget_desc">Resizable weather: current conditions, the next hours and the coming days</string>
+    <string name="outlook_widget_name">Nimbus Glance</string>
+    <string name="outlook_widget_desc">What is coming in the next 12 hours: rain, gusts, heat and temperature drops</string>
 </resources>

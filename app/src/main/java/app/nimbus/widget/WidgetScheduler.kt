@@ -1,6 +1,7 @@
 package app.nimbus.widget
 
 import android.content.Context
+import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.work.Constraints
@@ -19,6 +20,7 @@ import java.util.concurrent.TimeUnit
 object WidgetScheduler {
     private const val PERIODIC = "widget-refresh"
     private const val NOW = "widget-refresh-now"
+    private const val REDRAW = "widget-redraw"
 
     private val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
@@ -33,6 +35,14 @@ object WidgetScheduler {
         )
     }
 
+    /** Redraws from the cache when a headline or warning is due to change. */
+    fun redrawAt(context: Context, epoch: Long, policy: ExistingWorkPolicy) {
+        val request = OneTimeWorkRequestBuilder<WidgetRedrawWorker>()
+            .setInitialDelay((epoch * 1000 - System.currentTimeMillis()).coerceAtLeast(0), TimeUnit.MILLISECONDS)
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(REDRAW, policy, request)
+    }
+
     fun refreshNow(context: Context) {
         val request = OneTimeWorkRequestBuilder<WidgetRefreshWorker>().setConstraints(constraints).build()
         WorkManager.getInstance(context).enqueueUniqueWork(NOW, ExistingWorkPolicy.REPLACE, request)
@@ -40,12 +50,28 @@ object WidgetScheduler {
 }
 
 object WidgetUpdater {
-    suspend fun updateAll(context: Context) {
-        val widget = NimbusWidget()
-        GlanceAppWidgetManager(context).getGlanceIds(NimbusWidget::class.java).forEach { id ->
+    suspend fun updateAll(context: Context, redraw: ExistingWorkPolicy = ExistingWorkPolicy.REPLACE) {
+        update(context, NimbusWidget())
+        if (update(context, OutlookWidget())) {
+            WidgetData.load(context, fetch = false)?.outlook?.changesAt?.let { WidgetScheduler.redrawAt(context, it, redraw) }
+        }
+    }
+
+    private suspend fun update(context: Context, widget: GlanceAppWidget): Boolean {
+        val ids = GlanceAppWidgetManager(context).getGlanceIds(widget.javaClass)
+        ids.forEach { id ->
             updateAppWidgetState(context, id) { it[REFRESH_KEY] = System.currentTimeMillis() }
             widget.update(context, id)
         }
+        return ids.isNotEmpty()
+    }
+}
+
+class WidgetRedrawWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        // Replacing the redraw work from inside it would cancel this run, so the next one is appended.
+        WidgetUpdater.updateAll(applicationContext, ExistingWorkPolicy.APPEND_OR_REPLACE)
+        return Result.success()
     }
 }
 

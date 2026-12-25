@@ -12,6 +12,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import app.nimbus.domain.HomeCard
 import app.nimbus.domain.Place
+import app.nimbus.domain.Signal
 import app.nimbus.domain.TempPalette
 import app.nimbus.domain.UnitSystem
 import kotlinx.coroutines.flow.Flow
@@ -38,6 +39,7 @@ data class Settings(
     val darkStyle: DarkStyle = DarkStyle.Black,
     val hiddenCards: Set<HomeCard> = emptySet(),
     val dismissedAlerts: Set<String> = emptySet(),
+    val hiddenSignals: Set<Signal> = emptySet(),
 )
 
 private val Context.dataStore by preferencesDataStore(name = "nimbus")
@@ -60,6 +62,7 @@ class SettingsStore(private val context: Context) {
         val darkStyle = stringPreferencesKey("dark_style")
         val hiddenCards = stringSetPreferencesKey("hidden_cards")
         val dismissedAlerts = stringSetPreferencesKey("dismissed_alerts")
+        val hiddenSignals = stringSetPreferencesKey("hidden_signals")
         val places = stringPreferencesKey("saved_places")
         val lastLocation = stringPreferencesKey("last_location")
         val notifiedAlerts = stringSetPreferencesKey("notified_alerts")
@@ -81,6 +84,7 @@ class SettingsStore(private val context: Context) {
             darkStyle = p[Keys.darkStyle]?.let { runCatching { DarkStyle.valueOf(it) }.getOrNull() } ?: DarkStyle.Black,
             hiddenCards = HomeCard.parseSet(p[Keys.hiddenCards]),
             dismissedAlerts = p[Keys.dismissedAlerts].orEmpty(),
+            hiddenSignals = Signal.alerts.filter { it.name in p[Keys.hiddenSignals].orEmpty() }.toSet(),
         )
     }
 
@@ -105,6 +109,8 @@ class SettingsStore(private val context: Context) {
         val old = p[Keys.hiddenCards].orEmpty()
         p[Keys.hiddenCards] = if (hidden) old + card.name else old - card.name
     }
+
+    suspend fun setHiddenSignals(signals: Set<Signal>) = store.edit { it[Keys.hiddenSignals] = signals.map { s -> s.name }.toSet() }
 
     suspend fun dismissAlerts(ids: Collection<String>) = store.edit { p ->
         p[Keys.dismissedAlerts] = (p[Keys.dismissedAlerts].orEmpty() + ids).toList().takeLast(100).toSet()

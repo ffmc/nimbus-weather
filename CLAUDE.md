@@ -15,7 +15,7 @@ Built in a Claude Code cloud session on 2026-12-20 for Fran. Package `app.nimbus
 - `domain/` models (`WeatherBundle`, `Place`...), WMO code -> `Condition`, units, `MoonPhase`, `Summary` (natural-language sentences), `TimeFormat`.
 - `data/` `OpenMeteoApi` (forecast, air quality, geocoding), `AlertsApi` (NWS for US, MeteoAlarm for Europe), `SettingsStore` (DataStore: settings, saved cities, last location), `LocationProvider` (fused location + Geocoder), `WeatherRepository` (file cache, 15 min freshness).
 - `ui/` Compose: `home/` (pager of places; `WeatherPage`), `locations/` (search, drag reorder, swipe delete), `settings/`, `components/`, `icons/WeatherIconPainter` (one android.graphics painter used by the app, animated, and by widgets, as bitmaps), `theme/`, `preview/SampleData` (deterministic data for tests).
-- `widget/` Glance widgets (`SmallWeatherWidget`, `MediumWeatherWidget`, `LargeWeatherWidget`), `WidgetRefreshWorker` (WorkManager, also posts alert notifications), `WidgetScheduler`.
+- `widget/` Glance widgets: `NimbusWidget` (forecast) and `OutlookWidget` ("Nimbus Glance": next-12-hours headline from `domain/Outlook`, colour by signal), `WidgetRefreshWorker` (WorkManager, also posts alert notifications), `WidgetScheduler`.
 - Hand-rolled DI in `NimbusApp.kt` (`AppGraph`); no Hilt/Room/Vico. Saved cities are JSON in DataStore; charts are drawn on Canvas.
 - Data: Open-Meteo, no API key. No other secrets anywhere.
 

@@ -80,6 +80,7 @@ data class HourPoint(
     val humidity: Int = 0,
     val pressure: Double = 0.0,
     val visibility: Double = 0.0,
+    val windGust: Double = 0.0,
 ) {
     val condition: Condition get() = Condition.fromWmo(weatherCode)
 }

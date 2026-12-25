@@ -43,6 +43,7 @@ import app.nimbus.ui.theme.Nimbus
 import app.nimbus.ui.theme.NimbusTheme
 import app.nimbus.ui.theme.WeatherPalette
 import app.nimbus.widget.NimbusWidget
+import app.nimbus.widget.OutlookWidget
 import app.nimbus.widget.WidgetModel
 import com.github.takahirom.roborazzi.captureRoboImage
 import kotlinx.coroutines.runBlocking
@@ -264,6 +265,13 @@ class ScreenshotTest {
     @Test fun settingsHomeScreenDark() = settingsPage("Home screen", "settings_home_dark")
     @Test fun settingsForecastDark() = settingsPage("Forecast model", "settings_forecast_dark")
 
+    @Test fun settingsWidgetsDark() = settingsPage("Widgets", "settings_widgets_dark")
+
+    @Test fun outlookConfigLight() {
+        compose.setContent { NimbusTheme(false) { app.nimbus.widget.OutlookConfig(setOf(app.nimbus.domain.Signal.Drop), UnitSystem.Metric, {}) {} } }
+        shoot("outlook_config_light")
+    }
+
     @Test fun settingsAppearancePlainGrey() = settingsPage(
         "Appearance", "settings_appearance_grey",
         app.nimbus.data.Settings(weatherBackground = false, widgetWeatherBackground = false, darkStyle = app.nimbus.data.DarkStyle.Grey),
@@ -282,15 +290,15 @@ class ScreenshotTest {
     // ---- widgets ----
 
     /** Wraps a Nimbus widget so it renders a fixed model instead of loading data. */
-    private class Fixed(private val inner: NimbusWidget, private val model: WidgetModel, private val daily: Boolean) : GlanceAppWidget() {
+    private class Fixed(private val inner: GlanceAppWidget, private val model: WidgetModel, private val daily: Boolean) : GlanceAppWidget() {
         override val sizeMode = SizeMode.Exact
         override suspend fun provideGlance(context: Context, id: GlanceId) {
-            provideContent { inner.Frame(model, daily) }
+            provideContent { if (inner is OutlookWidget) inner.Frame(model) else (inner as NimbusWidget).Frame(model, daily) }
         }
     }
 
     @OptIn(ExperimentalGlanceRemoteViewsApi::class)
-    private fun widget(name: String, inner: NimbusWidget, w: Int, h: Int, dark: Boolean, palette: app.nimbus.domain.TempPalette = app.nimbus.domain.TempPalette.Current, daily: Boolean = false, fontScale: Float = 1f, bundle: WeatherBundle = SampleData.rainy(), system: UnitSystem = UnitSystem.Metric, iconSet: app.nimbus.domain.IconSet = app.nimbus.domain.IconSet.Soft, plain: Boolean = false) {
+    private fun widget(name: String, inner: GlanceAppWidget, w: Int, h: Int, dark: Boolean, palette: app.nimbus.domain.TempPalette = app.nimbus.domain.TempPalette.Current, daily: Boolean = false, fontScale: Float = 1f, bundle: WeatherBundle = SampleData.rainy(), system: UnitSystem = UnitSystem.Metric, iconSet: app.nimbus.domain.IconSet = app.nimbus.domain.IconSet.Soft, plain: Boolean = false) {
         RuntimeEnvironment.setFontScale(fontScale)
         if (dark) RuntimeEnvironment.setQualifiers("+night")
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -370,4 +378,63 @@ class ScreenshotTest {
     @Test fun widgetWideTallDark() = widget("widget_wide_tall_dark", NimbusWidget(), 360, 250, true)
     @Test fun widgetLargeLight() = widget("widget_large_light", NimbusWidget(), 360, 380, false)
     @Test fun widgetLargeDark() = widget("widget_large_dark", NimbusWidget(), 360, 380, true)
+
+    /** Overcast morning with rain, gusts, heat, a drop or a warning ahead, as asked. */
+    private fun ahead(rain: Boolean = false, gust: Double = 34.0, peak: Double = 18.0, evening: Double = 13.0, warning: Boolean = false): WeatherBundle {
+        val b = SampleData.rainy()
+        val mm = mapOf(3 to 0.6, 4 to 0.9, 5 to 0.5, 6 to 0.3, 7 to 0.1)
+        return b.copy(
+            current = b.current.copy(windGust = 34.0),
+            minutely = b.minutely.map { it.copy(precipitation = 0.0) },
+            hourly = b.hourly.mapIndexed { i, h ->
+                val wet = if (rain) mm[i] ?: 0.0 else 0.0
+                h.copy(
+                    precipitation = wet, precipProbability = if (wet > 0) 85 else 10, weatherCode = if (wet > 0) 61 else 3,
+                    temperature = if (i in 3..7) peak else if (i > 7) evening else 14.0,
+                    windGust = if (i in 5..8) gust - (i - 6) * (i - 6) else minOf(gust, 34.0) - i % 4,
+                )
+            },
+            alerts = if (warning) listOf(b.alerts.first().copy(event = "Orange wind warning", severity = app.nimbus.domain.Severity.Severe, onset = SampleData.NOW + 2 * 3600, expires = SampleData.NOW + 20 * 3600)) else emptyList(),
+        )
+    }
+
+    private fun outlook(name: String, w: Int, h: Int, dark: Boolean, bundle: WeatherBundle, fontScale: Float = 1f, system: UnitSystem = UnitSystem.Metric) =
+        widget("outlook_$name", OutlookWidget(), w, h, dark, bundle = bundle, fontScale = fontScale, system = system)
+
+    private fun wetAndWindy() = ahead(rain = true, gust = 55.0)
+
+    @Test fun outlookMediumRainDark() = outlook("medium_rain_dark", 360, 170, true, wetAndWindy())
+    @Test fun outlookMediumRainLight() = outlook("medium_rain_light", 360, 170, false, wetAndWindy())
+    @Test fun outlookMediumGustsDark() = outlook("medium_gusts_dark", 360, 170, true, ahead(gust = 55.0))
+    @Test fun outlookMediumGustsLight() = outlook("medium_gusts_light", 360, 170, false, ahead(gust = 55.0))
+    @Test fun outlookMediumHeatDark() = outlook("medium_heat_dark", 360, 170, true, ahead(peak = 34.0, evening = 30.0))
+    @Test fun outlookMediumHeatLight() = outlook("medium_heat_light", 360, 170, false, ahead(peak = 34.0, evening = 30.0))
+    @Test fun outlookMediumDropDark() = outlook("medium_drop_dark", 360, 170, true, ahead(evening = 9.0))
+    @Test fun outlookMediumDropLight() = outlook("medium_drop_light", 360, 170, false, ahead(evening = 9.0))
+    @Test fun outlookMediumWarningDark() = outlook("medium_warning_dark", 360, 170, true, ahead(gust = 80.0, warning = true))
+    @Test fun outlookMediumWarningLight() = outlook("medium_warning_light", 360, 170, false, ahead(gust = 80.0, warning = true))
+    @Test fun outlookMediumCalmDark() = outlook("medium_calm_dark", 360, 170, true, ahead())
+    @Test fun outlookMediumCalmLight() = outlook("medium_calm_light", 360, 170, false, ahead())
+    @Test fun outlookMediumMarkDark() = outlook("medium_mark_dark", 360, 170, true, ahead(warning = true).let { b -> b.copy(alerts = b.alerts.map { it.copy(onset = SampleData.NOW - 7200) }) })
+    @Test fun outlookSmallRainDark() = outlook("small_rain_dark", 170, 170, true, wetAndWindy())
+    @Test fun outlookSmallGustsLight() = outlook("small_gusts_light", 170, 170, false, ahead(gust = 55.0))
+    @Test fun outlookSmallWarningDark() = outlook("small_warning_dark", 170, 170, true, ahead(warning = true))
+    @Test fun outlookTinyRainDark() = outlook("tiny_rain_dark", 110, 110, true, wetAndWindy())
+    @Test fun outlookTallRainDark() = outlook("tall_rain_dark", 170, 360, true, wetAndWindy())
+    @Test fun outlookStripRainDark() = outlook("strip_rain_dark", 360, 80, true, wetAndWindy())
+    @Test fun outlookStripGustsLight() = outlook("strip_gusts_light", 360, 80, false, ahead(gust = 55.0))
+    @Test fun outlookStripWarningDark() = outlook("strip_warning_dark", 360, 80, true, ahead(warning = true))
+    @Test fun outlookStripCalmDark() = outlook("strip_calm_dark", 360, 80, true, ahead())
+    @Test fun outlookStripNarrowDark() = outlook("strip_narrow_dark", 250, 64, true, wetAndWindy())
+    @Test fun outlookCellDark() = outlook("cell_dark", 170, 64, true, wetAndWindy())
+    @Test fun outlookCellGustsBigFontLight() = outlook("cell_bigfont_light", 160, 64, false, ahead(gust = 55.0), fontScale = 1.3f)
+    @Test fun outlookThreeWideDark() = outlook("three_wide_dark", 264, 170, true, wetAndWindy())
+    @Test fun outlookLargeRainDark() = outlook("large_rain_dark", 360, 360, true, wetAndWindy())
+    @Test fun outlookLargeRainLight() = outlook("large_rain_light", 360, 360, false, wetAndWindy())
+    @Test fun outlookLargeDropDark() = outlook("large_drop_dark", 360, 360, true, ahead(rain = true, gust = 55.0, evening = 9.0))
+    @Test fun outlookLargeCalmLight() = outlook("large_calm_light", 360, 360, false, ahead())
+    @Test fun outlookMediumBigFontDark() = outlook("medium_bigfont_dark", 360, 170, true, wetAndWindy(), fontScale = 1.3f)
+    @Test fun outlookSmallBigFontDark() = outlook("small_bigfont_dark", 170, 170, true, wetAndWindy(), fontScale = 1.3f)
+    @Test fun outlookStripBigFontDark() = outlook("strip_bigfont_dark", 360, 80, true, wetAndWindy(), fontScale = 1.3f)
+    @Test fun outlookImperialDark() = outlook("medium_imperial_dark", 360, 170, true, wetAndWindy(), system = UnitSystem.Imperial)
 }

@@ -35,10 +35,13 @@ object SkyBackground {
     }
 
     /** A plain rounded background in the app's dark or light surface colour. */
-    fun plain(w: Int, h: Int, corner: Float, light: Boolean, grey: Boolean = false): Bitmap {
+    fun plain(w: Int, h: Int, corner: Float, light: Boolean, grey: Boolean = false): Bitmap =
+        solid(w, h, corner, if (light) 0xFFF1F4F9.toInt() else if (grey) 0xFF2A2C30.toInt() else 0xFF1A212C.toInt())
+
+    fun solid(w: Int, h: Int, corner: Float, color: Int): Bitmap {
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        p.color = if (light) 0xFFF1F4F9.toInt() else if (grey) 0xFF2A2C30.toInt() else 0xFF1A212C.toInt()
+        p.color = color
         Canvas(bmp).drawRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), corner, corner, p)
         return bmp
     }

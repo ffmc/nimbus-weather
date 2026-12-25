@@ -5,7 +5,7 @@ import kotlin.math.roundToInt
 /** Natural-language summaries ("Light rain starting in 20 min."). */
 object Summary {
 
-    private fun precipNoun(condition: Condition): String = when (condition) {
+    internal fun precipNoun(condition: Condition): String = when (condition) {
         Condition.Snow, Condition.HeavySnow -> "snow"
         Condition.Sleet, Condition.FreezingRain -> "sleet"
         Condition.Drizzle -> "drizzle"
