@@ -360,6 +360,7 @@ class ScreenshotTest {
     @Test fun widgetMediumBigFontDark() = widget("widget_medium_bigfont_dark", NimbusWidget(), 360, 170, true, fontScale = 1.3f)
     @Test fun widgetCompactBigFontDark() = widget("widget_compact_bigfont_dark", NimbusWidget(), 330, 110, true, fontScale = 1.3f)
     @Test fun widgetSmallBigFontDark() = widget("widget_small_bigfont_dark", NimbusWidget(), 170, 170, true, fontScale = 1.3f)
+    @Test fun widgetPhoneDark() = widget("widget_phone_dark", NimbusWidget(), 374, 163, true)
     @Test fun widgetMediumDark() = widget("widget_medium_dark", NimbusWidget(), 360, 170, true)
     @Test fun widgetWideTallDark() = widget("widget_wide_tall_dark", NimbusWidget(), 360, 250, true)
     @Test fun widgetLargeLight() = widget("widget_large_light", NimbusWidget(), 360, 380, false)

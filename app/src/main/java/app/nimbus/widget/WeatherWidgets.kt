@@ -430,7 +430,7 @@ class NimbusWidget : GlanceAppWidget() {
         else SkyBackground.bitmap(w, h, 48f, model?.condition ?: Condition.PartlyCloudy, model?.isDay ?: true)
         Box(GlanceModifier.fillMaxSize().clickable(actionStartActivity<MainActivity>())) {
             Image(ImageProvider(sky), contentDescription = null, contentScale = ContentScale.FillBounds, modifier = GlanceModifier.fillMaxSize())
-            Box(GlanceModifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 14.dp)) {
+            Box(GlanceModifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
                 val fs = LocalContext.current.resources.configuration.fontScale.coerceIn(1f, 1.6f)
                 CompositionLocalProvider(LocalFs provides fs) {
                     if (model == null) Empty() else Content(model, daily)
@@ -450,10 +450,10 @@ class NimbusWidget : GlanceAppWidget() {
 }
 
 @Composable
-private fun PlaceLine(m: WidgetModel, daily: Boolean?) {
-    Row(GlanceModifier.fillMaxWidth().height(hourRowFor(LocalFs.current).dp), verticalAlignment = Alignment.CenterVertically) {
+private fun PlaceLine(m: WidgetModel, daily: Boolean?, height: Int = hourRowFor(LocalFs.current)) {
+    Row(GlanceModifier.fillMaxWidth().height(height.dp), verticalAlignment = Alignment.CenterVertically) {
         if (m.bundle.place.isCurrentLocation) {
-            Image(ImageProvider(R.drawable.ic_near_me), contentDescription = "Current location", colorFilter = ColorFilter.tint(W.text), modifier = GlanceModifier.size(12.dp))
+            IconSlot { Image(ImageProvider(R.drawable.ic_near_me), contentDescription = "Current location", colorFilter = ColorFilter.tint(W.text), modifier = GlanceModifier.size(12.dp)) }
             Spacer(GlanceModifier.width(3.dp))
         }
         val name = m.bundle.place.name
@@ -474,6 +474,7 @@ private fun HighLow(m: WidgetModel) {
 
 private const val DAY_ROW = 30
 private const val HL_LINE = 16
+private const val ICON_SLOT = 20
 private const val LEFT_WIDTH = 116
 private const val GAP = 4
 private const val MIN_CHART = 74
@@ -500,53 +501,87 @@ private fun MeasureIcon(res: Int, color: androidx.glance.unit.ColorProvider) {
     Image(ImageProvider(res), contentDescription = null, colorFilter = ColorFilter.tint(color), modifier = GlanceModifier.size(16.dp))
 }
 
+/** Every icon in the left column is centred in a slot of one width, so icons and texts line up. */
+@Composable
+private fun IconSlot(content: @Composable () -> Unit) {
+    Box(GlanceModifier.width(ICON_SLOT.dp), contentAlignment = Alignment.Center) { content() }
+}
+
+@Composable
+private fun DetailLine(res: Int, color: androidx.glance.unit.ColorProvider, text: String, height: Int) {
+    Row(GlanceModifier.height(height.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconSlot { MeasureIcon(res, color) }
+        Spacer(GlanceModifier.width(3.dp))
+        Text(text, style = W.style(13, color), maxLines = 1)
+    }
+}
+
 /**
- * The left block: place, temperature, then as the height and width allow the rain row, the condition, high/low and
- * wind. [wind] and [rain] are true when the hourly chart has a matching row, so the two line up at the bottom;
- * null lets the available space decide.
+ * The left block: place, temperature, then as the height and width allow the rain lines, the condition, high/low and
+ * wind. [wind] and [rain] allow those lines; with a view toggle ([daily] not null) the toggle takes the rain's place.
  */
 @Composable
 private fun CurrentColumn(
     m: WidgetModel, modifier: GlanceModifier, inner: Int, width: Int, tempSize: Int = 42,
-    wind: Boolean? = null, rain: Boolean? = null, daily: Boolean? = null,
+    wind: Boolean = true, rain: Boolean = true, daily: Boolean? = null,
 ) {
     val fs = LocalFs.current
     val row = valueRowFor(fs)
     val temp = m.units.temp(m.temperature)
     val low = inner < 110
-    val tempH = (if (low) 40 else 55).sc(fs)
-    val toggleRow = if (low) (PILL_H_LOW + 2).sc(fs) else (PILL_H + 4).sc(fs)
     val hasToggle = daily != null
-    var left = inner - 22.sc(fs) - tempH - (if (wind == true) row else 0) -
-        (if (hasToggle) toggleRow else if (rain == true) row else 0)
-    var showRain = !hasToggle && rain == true
-    if (!hasToggle && rain == null && m.today != null && left >= row) { showRain = true; left -= row }
-    val showCond = left >= 26.sc(fs).also { if (left >= it) left -= it }
+    val tiny = !hasToggle && inner < 90
+    val placeH = if (tiny) 18.sc(fs) else hourRowFor(fs)
+    val tempH = (if (tiny) 35 else if (low) 40 else 55).sc(fs)
+    // Slightly smaller rows when that is what it takes to give high/low a line of its own under the condition.
+    val squeeze = hasToggle && !low && width >= 90 && inner < (22 + 55 + 26 + 18 + 30).sc(fs) &&
+        inner >= (22 + 50 + 22 + 16 + 28).sc(fs)
+    val toggleRow = (if (low) PILL_H_LOW + 2 else if (squeeze) PILL_H + 2 else PILL_H + 4).sc(fs)
+    // On very short widgets the toggle has no row of its own and sits beside the temperature.
+    val toggleBeside = hasToggle && low && inner < placeH + tempH + toggleRow
+    var left = inner - placeH - tempH - (if (hasToggle && !toggleBeside) toggleRow else 0)
+    // Chance and amount share a line where both fit, and are stacked where they do not.
+    val oneLine = width >= 130 * fs
+    var rainLines = 0
+    var rainH = row
+    if (!hasToggle && rain && m.today != null) {
+        val wanted = if (oneLine) 1 else 2
+        if (left < wanted * rainH) rainH = 16.sc(fs)
+        rainLines = (left / rainH).coerceIn(0, wanted)
+        left -= rainLines * rainH
+    }
+    val condH = (if (squeeze) 22 else 26).sc(fs)
+    val showCond = squeeze || left >= condH.also { if (left >= it) left -= it }
     val hl = m.today?.let { "H ${m.units.temp(it.tempMax)}  L ${m.units.temp(it.tempMin)}" }
     val inlineHl = showCond && hl != null && (m.condition.label.length + 3 + hl.length) * 6.6 * fs <= width - 30
-    val gap = if (hasToggle) 8 else 0
-    val showHl = !inlineHl && width >= 90 && left >= 18.sc(fs) + gap.also { if (left >= 18.sc(fs) + it && width >= 90) left -= 18.sc(fs) + it }
-    var showWind = wind == true
-    if (wind == null && width >= 100 && left >= row) showWind = true
+    val gap = if (hasToggle && !squeeze) 8 else 0
+    val showHl = squeeze && !inlineHl || !inlineHl && width >= 90 && left >= 18.sc(fs) + gap.also { if (left >= 18.sc(fs) + it && width >= 90) left -= 18.sc(fs) + it }
+    val showWind = wind && !squeeze && width >= 100 && left >= row
     val compact = width < 118 * fs
-    val toggleHl = m.today.takeIf { hasToggle && !inlineHl && !showHl }
+    val toggleHl = m.today.takeIf { hasToggle && !toggleBeside && !inlineHl && !showHl }
     val stackedHl = toggleHl != null && !low
     val tempFont = when {
+        tiny -> 26
         low -> 30
         temp.length >= 4 -> if (width < 100) 30 else 36
         width < 100 -> 36
+        squeeze -> 38
         else -> tempSize
     }
     Column(modifier) {
-        PlaceLine(m, daily)
+        PlaceLine(m, daily, placeH)
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
             Text(temp, style = W.style(tempFont), maxLines = 1)
-            m.feelsLike?.takeIf { temp.length < 4 && width >= 110 }?.let { Text("/${m.units.temp(it)}", style = W.style(15, W.secondary), maxLines = 1, modifier = GlanceModifier.padding(start = 2.dp, bottom = 6.dp)) }
+            m.feelsLike?.takeIf { !toggleBeside && temp.length < 4 && width >= 110 }?.let { Text("/${m.units.temp(it)}", style = W.style(15, W.secondary), maxLines = 1, modifier = GlanceModifier.padding(start = 2.dp, bottom = 6.dp)) }
+            if (daily != null && toggleBeside) {
+                Spacer(GlanceModifier.defaultWeight())
+                ViewToggle(daily, small = true)
+            }
         }
         if (showCond) {
-            Row(GlanceModifier.fillMaxWidth().height(26.sc(fs).dp), verticalAlignment = Alignment.CenterVertically) {
-                Image(icon(m.condition, m.isDay, 72, m.iconSet), contentDescription = null, modifier = GlanceModifier.size(22.dp))
-                Spacer(GlanceModifier.width(if (compact) 3.dp else 6.dp))
+            Row(GlanceModifier.fillMaxWidth().height(condH.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconSlot { Image(icon(m.condition, m.isDay, 72, m.iconSet), contentDescription = null, modifier = GlanceModifier.size(ICON_SLOT.dp)) }
+                Spacer(GlanceModifier.width(3.dp))
                 Text(m.condition.label, style = W.style(if (compact) 12 else 13), maxLines = 1)
                 if (inlineHl && hl != null) Text("  \u00b7  $hl", style = W.style(if (compact) 12 else 13, W.secondary), maxLines = 1)
             }
@@ -554,18 +589,26 @@ private fun CurrentColumn(
         if (showHl) { HighLow(m); if (hasToggle) Spacer(GlanceModifier.height(gap.dp)) }
         Spacer(GlanceModifier.defaultWeight())
         if (showWind) {
-            Row(GlanceModifier.fillMaxWidth().height(row.dp), verticalAlignment = Alignment.CenterVertically) {
-                MeasureIcon(R.drawable.ic_wind, W.secondary)
-                Spacer(GlanceModifier.width(3.dp))
-                Text("${UnitFormatter.arrow(m.bundle.current.windDirection)} ${m.units.wind(m.bundle.current.windSpeed)}", style = W.style(13, W.secondary), maxLines = 1)
+            DetailLine(R.drawable.ic_wind, W.secondary, "${UnitFormatter.arrow(m.bundle.current.windDirection)} ${m.units.wind(m.bundle.current.windSpeed)}", row)
+        }
+        m.today?.takeIf { rainLines > 0 }?.let { t ->
+            val chance = "${t.precipProbability}%"
+            val amount = m.units.precipCompact(t.precipSum)
+            if (oneLine) Row(GlanceModifier.fillMaxWidth()) {
+                DetailLine(R.drawable.ic_rain, W.precip, chance, rainH)
+                Spacer(GlanceModifier.width(4.dp))
+                DetailLine(R.drawable.ic_precip, W.precip, amount, rainH)
+            } else {
+                DetailLine(R.drawable.ic_rain, W.precip, chance, rainH)
+                if (rainLines > 1) DetailLine(R.drawable.ic_precip, W.precip, amount, rainH)
             }
         }
-        if (showRain || hasToggle) Row(
-            GlanceModifier.fillMaxWidth().height((if (stackedHl) maxOf(toggleRow, 2 * HL_LINE) else if (hasToggle) toggleRow else row).dp),
+        if (hasToggle && !toggleBeside) Row(
+            GlanceModifier.fillMaxWidth().height((if (stackedHl) maxOf(toggleRow, 2 * HL_LINE) else toggleRow).dp),
             verticalAlignment = Alignment.Bottom,
         ) {
             if (daily != null) ViewToggle(daily, low)
-            if (toggleHl != null) Spacer(GlanceModifier.width(6.dp)) else Spacer(GlanceModifier.defaultWeight())
+            Spacer(GlanceModifier.width(6.dp))
             // The space beside the toggle is fixed, so this text ignores the font scale.
             toggleHl?.let { t ->
                 val high = "H ${m.units.temp(t.tempMax)}"
@@ -574,19 +617,6 @@ private fun CurrentColumn(
                     Text(high, style = W.style((13 / fs).toInt(), W.secondary), maxLines = 1, modifier = GlanceModifier.height(HL_LINE.dp))
                     Text(min, style = W.style((13 / fs).toInt(), W.secondary), maxLines = 1, modifier = GlanceModifier.height(HL_LINE.dp))
                 } else Text("$high  $min", style = W.style((11 / fs).toInt(), W.secondary), maxLines = 1)
-            }
-            m.today?.takeIf { showRain }?.let { t ->
-                Row(GlanceModifier.height(row.dp), verticalAlignment = Alignment.CenterVertically) {
-                    MeasureIcon(R.drawable.ic_rain, W.precip)
-                    Spacer(GlanceModifier.width(3.dp))
-                    Text("${t.precipProbability}%", style = W.style(13, W.precip), maxLines = 1)
-                    if (!compact) {
-                        Spacer(GlanceModifier.width(4.dp))
-                        MeasureIcon(R.drawable.ic_precip, W.precip)
-                        Spacer(GlanceModifier.width(2.dp))
-                        Text(m.units.precipCompact(t.precipSum), style = W.style(13, W.precip), maxLines = 1)
-                    }
-                }
             }
         }
     }
@@ -839,7 +869,7 @@ private fun DayRows(m: WidgetModel, count: Int, wide: Boolean, width: Int, rowH:
 private fun Content(m: WidgetModel, daily: Boolean) {
     val fs = LocalFs.current
     val size: DpSize = LocalSize.current
-    val inner = (size.height.value - 28).toInt()
+    val inner = (size.height.value - 24).toInt()
     val width = (size.width.value - 32).toInt()
     val naturalLeft = 164.sc(fs)
     if (width < LEFT_WIDTH + GAP + 84) {
@@ -847,7 +877,7 @@ private fun Content(m: WidgetModel, daily: Boolean) {
         if (days >= 1) {
             val rowH = ((inner - naturalLeft - 8) / days).coerceIn(DAY_ROW.sc(fs), 46.sc(fs))
             Column(GlanceModifier.fillMaxSize()) {
-                CurrentColumn(m, GlanceModifier.fillMaxWidth(), inner = naturalLeft, width = width, tempSize = 46, wind = true, rain = true)
+                CurrentColumn(m, GlanceModifier.fillMaxWidth(), inner = naturalLeft, width = width, tempSize = 46)
                 Spacer(GlanceModifier.defaultWeight())
                 DayRows(m, days, wide = false, width = width, rowH = rowH)
             }
@@ -880,7 +910,7 @@ private fun Content(m: WidgetModel, daily: Boolean) {
         Row(top) {
             CurrentColumn(
                 m, GlanceModifier.width(LEFT_WIDTH.dp).fillMaxHeight(), inner = chartHeight, width = LEFT_WIDTH,
-                wind = if (withDays) false else null,
+                wind = !withDays,
                 rain = false,
                 daily = if (withDays) null else daily,
             )

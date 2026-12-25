@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import app.nimbus.domain.HomeCard
@@ -83,7 +84,7 @@ fun DetailTile(card: HomeCard, bundle: WeatherBundle, now: Long, modifier: Modif
             val aqi = bundle.air?.europeanAqi
             if (aqi != null) {
                 Tile("Air quality", "$aqi", "${europeanAqiLabel(aqi)} · European AQI", modifier, side = {
-                    Particles(aqi, Modifier.size(48.dp))
+                    Lungs(aqi, Modifier.size(48.dp))
                 }) {
                     LinearMeter(
                         (aqi / 100f),
@@ -122,7 +123,7 @@ fun DetailTile(card: HomeCard, bundle: WeatherBundle, now: Long, modifier: Modif
                 else -> "Normal"
             }
             val (value, unit) = u.pressure(p).split(' ')
-            Tile("Pressure", value, note, modifier, unit = unit, side = { PressureDial(p, Modifier.size(56.dp, 40.dp)) })
+            Tile("Pressure", value, note, modifier, unit = unit, side = { PressureGauge(p, Modifier.size(24.dp, 56.dp)) })
         }
         HomeCard.Visibility -> {
             val v = cur.visibility
@@ -194,20 +195,33 @@ private fun Tile(
     }
 }
 
-/** Specks in the air: more of them, in the index colour, as the air gets worse. */
+/** A pair of lungs in the colour of the air quality index. */
 @Composable
-private fun Particles(aqi: Int, modifier: Modifier) {
+private fun Lungs(aqi: Int, modifier: Modifier) {
     val c = Nimbus.colors
     Canvas(modifier) {
-        val r = size.minDimension / 2
-        drawCircle(c.divider, r)
-        val count = (6 + aqi / 5).coerceAtMost(30)
-        // A sunflower spiral spreads any number of dots evenly.
-        for (i in 0 until count) {
-            val d = r * 0.82f * kotlin.math.sqrt((i + 0.5f) / count)
-            val a = i * 2.39996f
-            drawCircle(WeatherPalette.aqi(aqi), (if (i % 3 == 0) 3.dp else 2.dp).toPx(), center + Offset(cos(a) * d, sin(a) * d))
+        val w = size.width
+        val h = size.height
+        val lobe = Path().apply {
+            moveTo(w * 0.39f, h * 0.30f)
+            cubicTo(w * 0.22f, h * 0.30f, w * 0.04f, h * 0.60f, w * 0.06f, h * 0.84f)
+            cubicTo(w * 0.07f, h * 0.99f, w * 0.20f, h * 0.94f, w * 0.34f, h * 0.88f)
+            cubicTo(w * 0.43f, h * 0.84f, w * 0.43f, h * 0.76f, w * 0.43f, h * 0.66f)
+            lineTo(w * 0.43f, h * 0.36f)
+            cubicTo(w * 0.43f, h * 0.32f, w * 0.41f, h * 0.30f, w * 0.39f, h * 0.30f)
+            close()
         }
+        val color = WeatherPalette.aqi(aqi)
+        drawPath(lobe, color)
+        scale(-1f, 1f) { drawPath(lobe, color) }
+        val pipe = Path().apply {
+            moveTo(w * 0.5f, h * 0.06f)
+            lineTo(w * 0.5f, h * 0.44f)
+            moveTo(w * 0.36f, h * 0.58f)
+            lineTo(w * 0.5f, h * 0.44f)
+            lineTo(w * 0.64f, h * 0.58f)
+        }
+        drawPath(pipe, c.text, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round))
     }
 }
 
@@ -533,28 +547,28 @@ private fun RainGauge(fraction: Float, modifier: Modifier) {
     }
 }
 
+/** A barometer column: low, normal and high bands from the bottom up, with a pointer at the reading. */
 @Composable
-private fun PressureDial(hpa: Double, modifier: Modifier) {
+private fun PressureGauge(hpa: Double, modifier: Modifier) {
     val c = Nimbus.colors
     Canvas(modifier) {
-        val stroke = 5.dp.toPx()
-        val d = size.width - stroke
-        val tl = Offset(stroke / 2, stroke / 2)
-        val lowEnd = (1005 - 970) / 80f
-        val highStart = (1022 - 970) / 80f
-        val start = 160f
-        val sweep = 220f
-        fun seg(a: Float, b: Float, col: Color) =
-            drawArc(col, start + sweep * a, sweep * (b - a), false, tl, Size(d, d), style = Stroke(stroke, cap = StrokeCap.Butt))
-        seg(0f, lowEnd, Color(0xFF5EA2F0))
-        seg(lowEnd, highStart, Color(0xFF8FE6D2))
-        seg(highStart, 1f, Color(0xFFB4C2D4))
-        val f = ((hpa - 970) / 80).toFloat().coerceIn(0f, 1f)
-        val a = (start + sweep * f) * PI / 180
-        val center = Offset(size.width / 2, size.height * 0.62f)
-        val tip = center + Offset((cos(a) * d * 0.4f).toFloat(), (sin(a) * d * 0.4f).toFloat())
-        drawLine(c.text, center, tip, 2.dp.toPx(), StrokeCap.Round)
-        drawCircle(c.text, 3.dp.toPx(), center)
+        val w = 10.dp.toPx()
+        fun y(v: Double) = size.height * (1 - ((v - 970) / 80).toFloat().coerceIn(0f, 1f))
+        val column = Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(Rect(Offset.Zero, Size(w, size.height)), CornerRadius(w / 2))) }
+        clipPath(column) {
+            drawRect(Color(0xFFB4C2D4), Offset.Zero, Size(w, y(1022.0)))
+            drawRect(Color(0xFF8FE6D2), Offset(0f, y(1022.0)), Size(w, y(1005.0) - y(1022.0)))
+            drawRect(Color(0xFF5EA2F0), Offset(0f, y(1005.0)), Size(w, size.height - y(1005.0)))
+        }
+        val at = y(hpa).coerceIn(5.dp.toPx(), size.height - 5.dp.toPx())
+        val pointer = Path().apply {
+            moveTo(w + 3.dp.toPx(), at)
+            lineTo(size.width, at - 5.dp.toPx())
+            lineTo(size.width, at + 5.dp.toPx())
+            close()
+        }
+        drawPath(pointer, c.text)
+        drawLine(c.text, Offset(0f, at), Offset(w, at), 2.dp.toPx())
     }
 }
 
