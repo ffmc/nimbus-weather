@@ -39,7 +39,7 @@ val LightNimbus = NimbusColors(
     precip = Color(0xFF3D86DA),
     precipSoft = Color(0x333D86DA),
     accent = Color(0xFFF2A93B),
-    control = Color(0xFF1F9E87),
+    control = Color(0xFF7A5AE0),
 )
 
 val DarkNimbus = NimbusColors(
@@ -54,7 +54,7 @@ val DarkNimbus = NimbusColors(
     precip = Color(0xFF5EA2F0),
     precipSoft = Color(0x405EA2F0),
     accent = Color(0xFFFFB84D),
-    control = Color(0xFF2FB89F),
+    control = Color(0xFF9B7CF6),
 )
 
 val GreyNimbus = DarkNimbus.copy(

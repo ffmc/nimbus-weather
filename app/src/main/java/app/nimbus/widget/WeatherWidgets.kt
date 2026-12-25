@@ -476,7 +476,6 @@ private fun HighLow(m: WidgetModel) {
 }
 
 private const val DAY_ROW = 30
-private const val HL_LINE = 16
 private const val ICON_SLOT = 20
 private const val LEFT_WIDTH = 116
 private const val GAP = 4
@@ -520,8 +519,9 @@ private fun DetailLine(res: Int, color: androidx.glance.unit.ColorProvider, text
 }
 
 /**
- * The left block: place, temperature, then as the height and width allow the rain lines, the condition, high/low and
- * wind. [wind] and [rain] allow those lines; with a view toggle ([daily] not null) the toggle takes the rain's place.
+ * The left block. What is kept as the widget shrinks, most important first:
+ * place and temperature, view toggle, high/low, condition, rain chance, rain amount, wind, feels like.
+ * [wind] and [rain] allow those lines; with a view toggle ([daily] not null) there are no rain lines.
  */
 @Composable
 private fun CurrentColumn(
@@ -534,15 +534,18 @@ private fun CurrentColumn(
     val low = inner < 110
     val hasToggle = daily != null
     val tiny = !hasToggle && inner < 90
-    val placeH = if (tiny) 18.sc(fs) else hourRowFor(fs)
-    val tempH = (if (tiny) 35 else if (low) 40 else 55).sc(fs)
-    // Slightly smaller rows when that is what it takes to give high/low a line of its own under the condition.
-    val squeeze = hasToggle && !low && width >= 90 && inner < (22 + 55 + 26 + 18 + 30).sc(fs) &&
-        inner >= (22 + 50 + 22 + 16 + 28).sc(fs)
-    val toggleRow = (if (low) PILL_H_LOW + 2 else if (squeeze) PILL_H + 2 else PILL_H + 4).sc(fs)
-    // On very short widgets the toggle has no row of its own and sits beside the temperature.
-    val toggleBeside = hasToggle && low && inner < placeH + tempH + toggleRow
-    var left = inner - placeH - tempH - (if (hasToggle && !toggleBeside) toggleRow else 0)
+    // With a toggle, the rows shrink step by step before high/low or the condition are given up.
+    val size = if (!hasToggle) null else LeftSize.entries.firstOrNull { inner >= it.height.sc(fs) }
+    // Below the smallest step the toggle has no row of its own and sits beside the temperature.
+    val toggleBeside = hasToggle && size == null
+    val placeH = when { tiny -> 18.sc(fs); size != null -> size.place.sc(fs); toggleBeside -> 20.sc(fs); else -> hourRowFor(fs) }
+    val tempH = (size?.temp ?: if (tiny) 35 else if (toggleBeside) 42 else if (low) 40 else 55).sc(fs)
+    val toggleRow = size?.toggle?.sc(fs) ?: 0
+    var left = inner - placeH - tempH - toggleRow
+    val hlH = (size?.line ?: 18).sc(fs)
+    // High/low comes before the condition when only one of them fits beside a toggle.
+    val toggleHl = hasToggle && m.today != null && width >= 90 && left >= hlH
+    if (toggleHl) left -= hlH
     // Chance and amount share a line where both fit, and are stacked where they do not.
     val oneLine = width >= 130 * fs
     var rainLines = 0
@@ -553,22 +556,25 @@ private fun CurrentColumn(
         rainLines = (left / rainH).coerceIn(0, wanted)
         left -= rainLines * rainH
     }
-    val condH = (if (squeeze) 22 else 26).sc(fs)
-    val showCond = squeeze || left >= condH.also { if (left >= it) left -= it }
+    val condH = (size?.cond ?: if (toggleBeside) 20 else 26).sc(fs)
+    val showCond = left >= condH
+    if (showCond) left -= condH
     val hl = m.today?.let { "H ${m.units.temp(it.tempMax)}  L ${m.units.temp(it.tempMin)}" }
-    val inlineHl = showCond && hl != null && (m.condition.label.length + 3 + hl.length) * 6.6 * fs <= width - 30
-    val gap = if (hasToggle && !squeeze) 8 else 0
-    val showHl = squeeze && !inlineHl || !inlineHl && width >= 90 && left >= 18.sc(fs) + gap.also { if (left >= 18.sc(fs) + it && width >= 90) left -= 18.sc(fs) + it }
-    val showWind = wind && !squeeze && width >= 100 && left >= row
+    val inlineHl = !hasToggle && showCond && hl != null && (m.condition.label.length + 3 + hl.length) * 6.6 * fs <= width - 30
+    var showHl = toggleHl
+    if (!hasToggle && !inlineHl && width >= 90 && left >= hlH) {
+        showHl = true
+        left -= hlH
+    }
+    val showWind = wind && width >= 100 && left >= row
     val compact = width < 118 * fs
-    val toggleHl = m.today.takeIf { hasToggle && !toggleBeside && !inlineHl && !showHl }
-    val stackedHl = toggleHl != null && !low
     val tempFont = when {
         tiny -> 26
+        toggleBeside -> 30
+        size != null && size != LeftSize.Full -> if (temp.length >= 4) minOf(size.font, 32) else size.font
         low -> 30
         temp.length >= 4 -> if (width < 100) 30 else 36
         width < 100 -> 36
-        squeeze -> 38
         else -> tempSize
     }
     Column(modifier) {
@@ -589,7 +595,7 @@ private fun CurrentColumn(
                 if (inlineHl && hl != null) Text("  \u00b7  $hl", style = W.style(if (compact) 12 else 13, W.secondary), maxLines = 1)
             }
         }
-        if (showHl) { HighLow(m); if (hasToggle) Spacer(GlanceModifier.height(gap.dp)) }
+        if (showHl) HighLow(m)
         Spacer(GlanceModifier.defaultWeight())
         if (showWind) {
             DetailLine(R.drawable.ic_wind, W.secondary, "${UnitFormatter.arrow(m.bundle.current.windDirection)} ${m.units.wind(m.bundle.current.windSpeed)}", row)
@@ -606,23 +612,19 @@ private fun CurrentColumn(
                 if (rainLines > 1) DetailLine(R.drawable.ic_precip, W.precip, amount, rainH)
             }
         }
-        if (hasToggle && !toggleBeside) Row(
-            GlanceModifier.fillMaxWidth().height((if (stackedHl) maxOf(toggleRow, 2 * HL_LINE) else toggleRow).dp),
-            verticalAlignment = Alignment.Bottom,
-        ) {
-            if (daily != null) ViewToggle(daily, low)
-            Spacer(GlanceModifier.width(6.dp))
-            // The space beside the toggle is fixed, so this text ignores the font scale.
-            toggleHl?.let { t ->
-                val high = "H ${m.units.temp(t.tempMax)}"
-                val min = "L ${m.units.temp(t.tempMin)}"
-                if (stackedHl) Column {
-                    Text(high, style = W.style((13 / fs).toInt(), W.secondary), maxLines = 1, modifier = GlanceModifier.height(HL_LINE.dp))
-                    Text(min, style = W.style((13 / fs).toInt(), W.secondary), maxLines = 1, modifier = GlanceModifier.height(HL_LINE.dp))
-                } else Text("$high  $min", style = W.style((11 / fs).toInt(), W.secondary), maxLines = 1)
-            }
+        if (daily != null && !toggleBeside) Box(GlanceModifier.fillMaxWidth().height(toggleRow.dp), contentAlignment = Alignment.BottomStart) {
+            ViewToggle(daily, size == LeftSize.Small)
         }
     }
+}
+
+/** Row heights and temperature size of the left block beside a toggle, roomiest first. */
+private enum class LeftSize(val place: Int, val temp: Int, val font: Int, val cond: Int, val line: Int, val toggle: Int) {
+    Full(22, 55, 42, 26, 18, 30),
+    Medium(22, 50, 38, 22, 16, 28),
+    Small(20, 42, 32, 20, 16, 20);
+
+    val height = place + temp + cond + line + toggle
 }
 
 private class ChartRow(val cells: List<String>, val colors: List<androidx.glance.unit.ColorProvider>, val icon: Int? = null)

@@ -19,6 +19,11 @@ Built in a Claude Code cloud session on 2026-12-20 for Fran. Package `app.nimbus
 - Hand-rolled DI in `NimbusApp.kt` (`AppGraph`); no Hilt/Room/Vico. Saved cities are JSON in DataStore; charts are drawn on Canvas.
 - Data: Open-Meteo, no API key. No other secrets anywhere.
 
+## Widget layout rules
+- Priority in the left column, most important first: place and temperature, view toggle, high/low, condition, rain chance, rain amount, wind, feels like. Drop from the end when space runs out; shrink temperature and row heights before dropping high/low.
+- High/low sits on its own single row just below the condition.
+- No metric goes between the view toggle and the hourly/daily chart on the right. That space stays empty.
+
 ## Commands
 ```sh
 ./gradlew assembleRelease        # app/build/outputs/apk/release/app-release.apk (signed with the debug key, sideloadable)

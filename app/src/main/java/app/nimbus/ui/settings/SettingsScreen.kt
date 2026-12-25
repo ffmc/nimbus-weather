@@ -128,19 +128,17 @@ fun SettingsScreen(
                         Spacer(Modifier.height(8.dp))
                         Segmented(listOf("Black" to DarkStyle.Black, "Grey" to DarkStyle.Grey), settings.darkStyle, onDarkStyle)
                     }
-                    Group("App background") {
-                        Segmented(listOf("Weather" to true, "Light / dark" to false), settings.weatherBackground, onWeatherBackground)
+                    Group("Background") {
+                        Text("App", style = MaterialTheme.typography.bodyMedium, color = c.text)
                         Spacer(Modifier.height(8.dp))
-                        Text(
-                            "Weather matches the sky. Light / dark is a plain colour that follows the theme above.",
-                            style = MaterialTheme.typography.bodySmall, color = c.textSecondary,
-                        )
-                    }
-                    Group("Widget background") {
+                        Segmented(listOf("Weather" to true, "Light / dark" to false), settings.weatherBackground, onWeatherBackground)
+                        Spacer(Modifier.height(16.dp))
+                        Text("Widgets", style = MaterialTheme.typography.bodyMedium, color = c.text)
+                        Spacer(Modifier.height(8.dp))
                         Segmented(listOf("Weather" to true, "Light / dark" to false), settings.widgetWeatherBackground, onWidgetWeatherBackground)
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            "Light / dark widgets follow the phone's dark mode.",
+                            "Weather matches the sky. Light / dark follows the theme above in the app, and the phone's dark mode on widgets.",
                             style = MaterialTheme.typography.bodySmall, color = c.textSecondary,
                         )
                     }
