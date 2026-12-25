@@ -42,6 +42,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.nimbus.domain.HomeCard
+import app.nimbus.domain.POLLEN_LEVELS
+import app.nimbus.domain.POLLEN_TYPES
+import app.nimbus.domain.pollenLevel
 import app.nimbus.domain.TimeFormat
 import app.nimbus.domain.UnitFormatter
 import app.nimbus.domain.WeatherBundle
@@ -54,7 +57,7 @@ import kotlin.math.roundToInt
 
 private val sheetCards = setOf(
     HomeCard.Wind, HomeCard.Humidity, HomeCard.Uv, HomeCard.FeelsLike,
-    HomeCard.Precipitation, HomeCard.Pressure, HomeCard.Visibility, HomeCard.AirQuality, HomeCard.Sun, HomeCard.Moon,
+    HomeCard.Precipitation, HomeCard.Pressure, HomeCard.Visibility, HomeCard.AirQuality, HomeCard.Pollen, HomeCard.Sun, HomeCard.Moon,
 )
 
 fun hasSheet(card: HomeCard) = card in sheetCards
@@ -83,6 +86,7 @@ private class SheetData(
     val ceiling: Double? = null,
     /** Named reference values. When present they replace the evenly spaced grid lines. */
     val guides: List<Pair<Double, String>> = emptyList(),
+    val extra: (@Composable () -> Unit)? = null,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -121,6 +125,10 @@ fun DetailSheetContent(card: HomeCard, bundle: WeatherBundle, now: Long, modifie
                 Text(k, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, modifier = Modifier.weight(1f))
                 Text(v, style = MaterialTheme.typography.bodyMedium, color = c.text)
             }
+        }
+        data.extra?.let {
+            Spacer(Modifier.height(10.dp))
+            it()
         }
         data.bands?.let { bands ->
             Spacer(Modifier.height(14.dp))
@@ -236,7 +244,7 @@ private fun HourChart(d: SheetData, time: TimeFormat) {
 }
 
 @Composable
-private fun ScaleBar(bands: List<Band>, value: Double) {
+private fun ScaleBar(bands: List<Band>, value: Double, edges: Boolean = false) {
     val c = Nimbus.colors
     val idx = bands.indexOfLast { value >= it.from }.coerceAtLeast(0)
     val start = bands[idx].from
@@ -258,11 +266,11 @@ private fun ScaleBar(bands: List<Band>, value: Double) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             bands.forEachIndexed { i, b ->
                 Text(
-                    b.label,
+                    if (edges) b.from.roundToInt().toString() else b.label,
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.labelSmall,
                     color = if (i == idx) c.text else c.textTertiary,
-                    textAlign = TextAlign.Center,
+                    textAlign = if (edges) TextAlign.Start else TextAlign.Center,
                     maxLines = 1,
                 )
             }
@@ -398,17 +406,86 @@ private fun sheetData(card: HomeCard, bundle: WeatherBundle, now: Long, u: UnitF
                 series.map { it.time }, series.map { it.europeanAqi.toDouble() }, false, { WeatherPalette.aqi(it.roundToInt()) }, { "${it.roundToInt()}" },
                 listOfNotNull(
                     air.usAqi?.let { "US AQI" to "$it" },
-                    ug(air.pm25)?.let { "PM2.5" to it },
-                    ug(air.pm10)?.let { "PM10" to it },
-                    ug(air.ozone)?.let { "Ozone" to it },
-                    ug(air.no2)?.let { "Nitrogen dioxide" to it },
                     n24.maxByOrNull { it.europeanAqi }?.let { "Worst next 24h" to "${it.europeanAqi} (${europeanAqiLabel(it.europeanAqi)}) at ${time.clock(it.time)}" },
                     n24.minByOrNull { it.europeanAqi }?.let { "Best next 24h" to "${it.europeanAqi} (${europeanAqiLabel(it.europeanAqi)}) at ${time.clock(it.time)}" },
                 ),
                 bands = aqiBands, marker = aqi.toDouble(), floor = 0.0,
+                extra = { PollutantBars(air) },
+            )
+        }
+        HomeCard.Pollen -> {
+            val air = bundle.air ?: return null
+            if (air.pollen.isEmpty()) return null
+            val series = air.hourly.filter { it.time + 3600 > now }.take(48)
+            val levels = POLLEN_TYPES.mapNotNull { t -> air.pollen[t.name]?.let { t to it } }
+            val driver = levels.filter { (t, v) -> pollenLevel(t, v) > 0 }.maxByOrNull { (t, v) -> pollenLevel(t, v) * 1e6 + v / t.thresholds[1] }
+            val topLevel = levels.maxOfOrNull { (t, v) -> pollenLevel(t, v) } ?: 0
+            SheetData(
+                "Pollen", POLLEN_LEVELS[topLevel],
+                series.map { it.time }, series.map { it.pollen }, false, { POLLEN_COLOR }, { "${it.roundToInt()}" },
+                listOfNotNull(
+                    driver?.let { (t, v) -> "Main allergen" to "${t.name} \u00b7 ${v.roundToInt()} grains/m\u00b3" },
+                    series.take(24).maxByOrNull { it.pollen }?.takeIf { it.pollen > 0 }?.let { "Highest next 24h" to "${it.pollen.roundToInt()} grains/m\u00b3 at ${time.clock(it.time)}" },
+                ),
+                extra = { PollenBars(air.pollen, bundle.place.latitude >= 0) },
             )
         }
         else -> null
+    }
+}
+
+private val pollutants = listOf(
+    "PM2.5" to listOf(0, 10, 20, 25, 50, 75),
+    "PM10" to listOf(0, 20, 40, 50, 100, 150),
+    "Ozone" to listOf(0, 50, 100, 130, 240, 380),
+    "Nitrogen dioxide" to listOf(0, 40, 90, 120, 230, 340),
+)
+
+@Composable
+private fun PollutantBars(air: app.nimbus.domain.AirQuality) {
+    val c = Nimbus.colors
+    val values = mapOf("PM2.5" to air.pm25, "PM10" to air.pm10, "Ozone" to air.ozone, "Nitrogen dioxide" to air.no2)
+    Column {
+        pollutants.forEach { (name, edges) ->
+            val v = values[name] ?: return@forEach
+            val bands = aqiBands.mapIndexed { i, b -> Band(b.label, edges[i].toDouble(), b.color) }
+            val level = bands.indexOfLast { v >= it.from }.coerceAtLeast(0)
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth()) {
+                Text(name, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, modifier = Modifier.weight(1f))
+                Text("${v.roundToInt()} \u00b5g/m\u00b3 \u00b7 ${bands[level].label}", style = MaterialTheme.typography.bodyMedium, color = c.text)
+            }
+            Spacer(Modifier.height(4.dp))
+            ScaleBar(bands, v, edges = true)
+        }
+    }
+}
+
+private val POLLEN_COLOR = Color(0xFFE8B931)
+
+@Composable
+private fun PollenBars(pollen: Map<String, Double>, northern: Boolean) {
+    val c = Nimbus.colors
+    Column {
+        POLLEN_TYPES.forEach { t ->
+            val v = pollen[t.name] ?: return@forEach
+            val level = pollenLevel(t, v)
+            val colors = listOf(WeatherPalette.aqi(10), WeatherPalette.aqi(50), WeatherPalette.aqi(70), WeatherPalette.aqi(90))
+            val bands = listOf("Low", "Moderate", "High", "V. high").mapIndexed { i, l -> Band(l, t.thresholds[i].toDouble(), colors[i]) }
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth()) {
+                Column(Modifier.weight(1f)) {
+                    Text(t.name, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
+                    Text(
+                        t.group.label + if (northern) " \u00b7 season ${t.season}" else "",
+                        style = MaterialTheme.typography.labelSmall, color = c.textTertiary,
+                    )
+                }
+                Text("${v.roundToInt()} grains/m\u00b3 \u00b7 ${POLLEN_LEVELS[level]}", style = MaterialTheme.typography.bodyMedium, color = c.text)
+            }
+            Spacer(Modifier.height(4.dp))
+            ScaleBar(bands, v, edges = true)
+        }
     }
 }
 

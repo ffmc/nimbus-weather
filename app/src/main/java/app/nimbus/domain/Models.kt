@@ -114,7 +114,7 @@ data class AirQuality(
 )
 
 @Serializable
-data class AirHour(val time: Long, val europeanAqi: Int)
+data class AirHour(val time: Long, val europeanAqi: Int, val pollen: Double = 0.0)
 
 @Serializable
 enum class Severity { Minor, Moderate, Severe, Extreme, Unknown }

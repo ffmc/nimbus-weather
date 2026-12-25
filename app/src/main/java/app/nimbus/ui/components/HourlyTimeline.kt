@@ -40,7 +40,6 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.nimbus.domain.UnitFormatter
-import app.nimbus.domain.Condition
 import app.nimbus.domain.WeatherBundle
 import app.nimbus.ui.theme.Inter
 import app.nimbus.ui.theme.Nimbus
@@ -50,7 +49,6 @@ import app.nimbus.ui.theme.WeatherPalette
 private val COLUMN = 58.dp
 private val GUIDE_START = 12.dp
 
-private data class Run(val start: Int, val end: Int, val condition: Condition)
 
 /**
  * 24-hour timeline: a weather icon per hour, a smooth temperature curve, rain bars on a fixed
@@ -79,7 +77,6 @@ fun HourlyTimeline(bundle: WeatherBundle, modifier: Modifier = Modifier) {
     val palette = LocalTempPalette.current
     val measurer = rememberTextMeasurer()
     val icons = rememberIconPainter()
-    val runLabel = TextStyle(fontFamily = Inter, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = c.textSecondary)
     val tempStyle = TextStyle(fontFamily = Inter, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = c.text)
     val popStyle = TextStyle(fontFamily = Inter, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = c.precip)
     val popLowStyle = popStyle.copy(color = c.textTertiary)
@@ -88,18 +85,6 @@ fun HourlyTimeline(bundle: WeatherBundle, modifier: Modifier = Modifier) {
     val hourStyle = TextStyle(fontFamily = Inter, fontSize = 12.sp, color = c.textSecondary)
     val dayStyle = TextStyle(fontFamily = Inter, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.text)
 
-    // Runs of the same condition, named above their first hour.
-    val runs = remember(bundle.fetchedAt, hours.firstOrNull()?.time, hours.size) {
-        val out = mutableListOf<Run>()
-        var start = 0
-        for (i in 1..hours.size) {
-            if (i == hours.size || hours[i].condition != hours[start].condition) {
-                out += Run(start, i, hours[start].condition)
-                start = i
-            }
-        }
-        out
-    }
     val temps = hours.map { f.units.tempValue(it.temperature) }
     val minRange = if (f.units.system == UnitSystem.Imperial) 9.0 else 5.0
     val density = LocalDensity.current
@@ -110,7 +95,7 @@ fun HourlyTimeline(bundle: WeatherBundle, modifier: Modifier = Modifier) {
     val column = COLUMN * (1f + larger)
     // Without rain in the whole day there is no chart, and the rows move up.
     val wet = hours.any { it.precipitation > 0 }
-    val laneBase = if (wet) 150.dp + laneExtra else 100.dp + curveExtra
+    val laneBase = if (wet) 136.dp + laneExtra else 86.dp + curveExtra
     val popY = laneBase + 6.dp
     val windY = laneBase + 24.dp + (8 * larger).dp
     val timeY = laneBase + 46.dp + (16 * larger).dp
@@ -147,20 +132,14 @@ fun HourlyTimeline(bundle: WeatherBundle, modifier: Modifier = Modifier) {
                     val totalW = col * hours.size
                     val iconSize = 26.dp.toPx()
 
-                    runs.forEach { (s, e, cond) ->
-                        val label = measurer.measure(cond.label, runLabel)
-                        if (label.size.width < (e - s) * col - 4.dp.toPx()) {
-                            drawText(label, topLeft = Offset(s * col + 2.dp.toPx(), 2.dp.toPx()))
-                        }
-                    }
                     hours.forEachIndexed { i, h ->
-                        translate(i * col + (col - iconSize) / 2, 18.dp.toPx()) {
+                        translate(i * col + (col - iconSize) / 2, 4.dp.toPx()) {
                             drawIntoCanvas { icons.draw(it.nativeCanvas, iconSize, iconSize, h.condition, h.isDay) }
                         }
                     }
 
                     // Temperature curve.
-                    val ys = lineYs(listOf(temps.map { it.toDouble() }), 68.dp.toPx() + curveExtra.toPx(), 94.dp.toPx() + curveExtra.toPx(), minRange)[0]
+                    val ys = lineYs(listOf(temps.map { it.toDouble() }), 54.dp.toPx() + curveExtra.toPx(), 80.dp.toPx() + curveExtra.toPx(), minRange)[0]
                     val pts = ys.mapIndexed { i, y -> Offset(i * col + col / 2, y) }
                     val path = Path().apply {
                         moveTo(pts[0].x, pts[0].y)
@@ -225,7 +204,7 @@ fun HourlyTimeline(bundle: WeatherBundle, modifier: Modifier = Modifier) {
                         drawText(t, topLeft = Offset(cx - t.size.width / 2, timeY.toPx()))
                         if (midnight && i > 0) {
                             drawLine(
-                                c.divider, Offset(i * col, 40.dp.toPx()), Offset(i * col, height.toPx() - 4.dp.toPx()),
+                                c.divider, Offset(i * col, 26.dp.toPx()), Offset(i * col, height.toPx() - 4.dp.toPx()),
                                 1.dp.toPx(),
                             )
                         }

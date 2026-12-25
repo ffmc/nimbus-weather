@@ -56,7 +56,7 @@ class OpenMeteoApi(private val http: OkHttpClient, private val json: Json) {
             .addQueryParameter("timeformat", "unixtime")
             .addQueryParameter("forecast_hours", "48")
             .addQueryParameter("current", "european_aqi,us_aqi,pm2_5,pm10,ozone,nitrogen_dioxide,$POLLEN")
-            .addQueryParameter("hourly", "european_aqi")
+            .addQueryParameter("hourly", "european_aqi,$POLLEN")
             .build()
         return parseAirQuality(http.getString(url))
     }
@@ -67,7 +67,9 @@ class OpenMeteoApi(private val http: OkHttpClient, private val json: Json) {
         val times = dto.hourly?.time.orEmpty()
         val aqis = dto.hourly?.europeanAqi.orEmpty()
         return AirQuality(
-            hourly = times.indices.mapNotNull { i -> aqis.getOrNull(i)?.let { AirHour(times[i], it.toInt()) } },
+            hourly = times.indices.mapNotNull { i ->
+                aqis.getOrNull(i)?.let { AirHour(times[i], it.toInt(), dto.hourly?.pollenAt(i) ?: 0.0) }
+            },
             europeanAqi = c.europeanAqi?.toInt(),
             usAqi = c.usAqi?.toInt(),
             pm25 = c.pm25,
@@ -274,7 +276,15 @@ private class AirDto(val current: AirCurrentDto? = null, val hourly: AirHourlyDt
 private class AirHourlyDto(
     val time: List<Long>? = null,
     @SerialName("european_aqi") val europeanAqi: List<Double?>? = null,
-)
+    @SerialName("alder_pollen") val alder: List<Double?>? = null,
+    @SerialName("birch_pollen") val birch: List<Double?>? = null,
+    @SerialName("grass_pollen") val grass: List<Double?>? = null,
+    @SerialName("mugwort_pollen") val mugwort: List<Double?>? = null,
+    @SerialName("olive_pollen") val olive: List<Double?>? = null,
+    @SerialName("ragweed_pollen") val ragweed: List<Double?>? = null,
+) {
+    fun pollenAt(i: Int): Double = listOf(alder, birch, grass, mugwort, olive, ragweed).sumOf { it?.getOrNull(i) ?: 0.0 }
+}
 
 @Serializable
 private class AirCurrentDto(

@@ -29,6 +29,11 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.unit.dp
 import app.nimbus.domain.HomeCard
+import app.nimbus.domain.POLLEN_LEVELS
+import app.nimbus.domain.POLLEN_TYPES
+import app.nimbus.domain.pollenLevel
+import app.nimbus.ui.theme.LocalTempPalette
+import androidx.compose.ui.graphics.drawscope.clipPath
 import app.nimbus.domain.MoonPhase
 import app.nimbus.domain.UnitFormatter
 import app.nimbus.domain.WeatherBundle
@@ -56,12 +61,16 @@ fun DetailTile(card: HomeCard, bundle: WeatherBundle, now: Long, modifier: Modif
     val today = bundle.daily.firstOrNull()
     when (card) {
         HomeCard.Wind -> WindTile(cur.windSpeed, cur.windGust, cur.windDirection, u, modifier)
-        HomeCard.Humidity -> Tile("Humidity", "${cur.humidity}%", "Dew point ${u.temp(cur.dewPoint)}", modifier) {
-            LinearMeter(cur.humidity / 100f, listOf(Nimbus.colors.precipSoft, Nimbus.colors.precip))
-        }
+        HomeCard.Humidity -> Tile("Humidity", "${cur.humidity}%", "Dew point ${u.temp(cur.dewPoint)}", modifier, side = {
+            Droplet(cur.humidity / 100f, Modifier.size(36.dp, 52.dp))
+        })
         HomeCard.Uv -> {
             val uv = today?.uvMax?.let { max -> maxOf(max, cur.uvIndex) } ?: cur.uvIndex
-            Tile("UV index", "${cur.uvIndex.roundToInt()}", "${uvLabel(cur.uvIndex)} · today's peak ${uv.roundToInt()}", modifier) {
+            val dayStart = today?.date ?: 0L
+            val todayHours = bundle.hourly.filter { it.time >= dayStart && it.time < dayStart + 86400 }
+            Tile("UV index", "${cur.uvIndex.roundToInt()}", "${uvLabel(cur.uvIndex)} · today's peak ${uv.roundToInt()}", modifier, side = {
+                UvCurve(todayHours.map { it.uvIndex }, todayHours.indexOfLast { it.time <= now }, Modifier.size(64.dp, 32.dp))
+            }) {
                 LinearMeter(
                     (cur.uvIndex / 11).toFloat(),
                     listOf(WeatherPalette.uv(0.0), WeatherPalette.uv(4.0), WeatherPalette.uv(7.0), WeatherPalette.uv(9.0), WeatherPalette.uv(12.0)),
@@ -91,13 +100,16 @@ fun DetailTile(card: HomeCard, bundle: WeatherBundle, now: Long, modifier: Modif
                 diff >= 3 -> "Humidity makes it feel warmer"
                 else -> "Similar to the actual temperature"
             }
-            Tile("Feels like", u.temp(cur.feelsLike), note, modifier)
+            Tile("Feels like", u.temp(cur.feelsLike), note, modifier, side = {
+                Thermometer(cur.temperature, cur.feelsLike, Modifier.size(34.dp, 56.dp))
+            })
         }
         HomeCard.Precipitation -> Tile(
             "Precipitation",
             u.precip(today?.precipSum ?: 0.0),
             if (today != null) "${today.precipProbability}% chance today" else "",
             modifier,
+            side = { RainGauge(((today?.precipSum ?: 0.0) / 30.0).toFloat(), Modifier.size(24.dp, 56.dp)) },
         )
         HomeCard.Pressure -> {
             val p = cur.pressure
@@ -106,7 +118,7 @@ fun DetailTile(card: HomeCard, bundle: WeatherBundle, now: Long, modifier: Modif
                 p <= 1005 -> "Low · unsettled weather"
                 else -> "Normal"
             }
-            Tile("Pressure", u.pressure(p), note, modifier)
+            Tile("Pressure", u.pressure(p), note, modifier, side = { PressureDial(p, Modifier.size(56.dp, 40.dp)) })
         }
         HomeCard.Visibility -> {
             val v = cur.visibility
@@ -116,7 +128,7 @@ fun DetailTile(card: HomeCard, bundle: WeatherBundle, now: Long, modifier: Modif
                 v >= 1_000 -> "Haze or mist"
                 else -> "Fog"
             }
-            Tile("Visibility", u.visibility(v), note, modifier)
+            Tile("Visibility", u.visibility(v), note, modifier, side = { HorizonStrip(v, Modifier.size(56.dp, 40.dp)) })
         }
         HomeCard.Sun -> SunCard(bundle, now)
         HomeCard.Moon -> MoonCard(bundle, now)
@@ -126,25 +138,22 @@ fun DetailTile(card: HomeCard, bundle: WeatherBundle, now: Long, modifier: Modif
 
 @Composable
 private fun PollenTile(pollen: Map<String, Double>, modifier: Modifier) {
-    val top = pollen.maxOf { it.value }
-    val level = when {
-        top < 1 -> "None"
-        top < 10 -> "Low"
-        top < 50 -> "Moderate"
-        top < 200 -> "High"
-        else -> "Very high"
-    }
-    val note = pollen.entries.filter { it.value >= 1 }.sortedByDescending { it.value }.take(2)
-        .joinToString(" · ") { "${it.key} ${it.value.roundToInt()}" }
+    val levels = POLLEN_TYPES.mapNotNull { t -> pollen[t.name]?.let { t to it } }
+    val top = levels.maxByOrNull { (t, v) -> pollenLevel(t, v) * 1e6 + v / t.thresholds[1] }
+    val level = top?.let { pollenLevel(it.first, it.second) } ?: 0
+    val note = levels.filter { (t, v) -> pollenLevel(t, v) > 0 }.sortedByDescending { (t, v) -> v / t.thresholds[1] }.take(2)
+        .joinToString(" · ") { (t, v) -> "${t.name} ${v.roundToInt()}" }
         .let { if (it.isEmpty()) "No pollen detected" else "$it /m³" }
-    Tile("Pollen", level, note, modifier) {
+    Tile("Pollen", POLLEN_LEVELS[level], note, modifier) {
         LinearMeter(
-            (top / 200).toFloat(),
+            level / 4f,
             listOf(WeatherPalette.aqi(10), WeatherPalette.aqi(30), WeatherPalette.aqi(50), WeatherPalette.aqi(70), WeatherPalette.aqi(90), WeatherPalette.aqi(120)),
             marker = true,
         )
     }
 }
+
+private val TILE_HEIGHT = 160.dp
 
 @Composable
 private fun Tile(
@@ -152,13 +161,17 @@ private fun Tile(
     value: String,
     note: String,
     modifier: Modifier = Modifier,
+    side: (@Composable () -> Unit)? = null,
     visual: (@Composable () -> Unit)? = null,
 ) {
     val c = Nimbus.colors
-    NimbusCard(modifier.height(148.dp), padding = 16.dp) {
+    NimbusCard(modifier.height(TILE_HEIGHT), padding = 16.dp) {
         SectionLabel(title)
         Spacer(Modifier.height(10.dp))
-        Text(value, style = MaterialTheme.typography.headlineLarge, color = c.text, maxLines = 1)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(value, style = MaterialTheme.typography.headlineLarge, color = c.text, maxLines = 1, modifier = Modifier.weight(1f))
+            side?.invoke()
+        }
         Spacer(Modifier.weight(1f))
         if (visual != null) {
             visual()
@@ -190,7 +203,7 @@ private fun LinearMeter(fraction: Float, colors: List<Color>, marker: Boolean = 
 @Composable
 private fun WindTile(speed: Double, gust: Double, direction: Int, u: UnitFormatter, modifier: Modifier) {
     val c = Nimbus.colors
-    NimbusCard(modifier.height(148.dp), padding = 16.dp) {
+    NimbusCard(modifier.height(TILE_HEIGHT), padding = 16.dp) {
         SectionLabel("Wind")
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -198,9 +211,11 @@ private fun WindTile(speed: Double, gust: Double, direction: Int, u: UnitFormatt
                 Text("${u.windValue(speed)}", style = MaterialTheme.typography.headlineLarge, color = c.text)
                 Text(u.windUnit, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
             }
-            Compass(direction, Modifier.size(56.dp))
+            Compass(direction, Modifier.size(48.dp))
         }
         Spacer(Modifier.weight(1f))
+        WindBar(speed, gust)
+        Spacer(Modifier.height(8.dp))
         Text(
             "From ${UnitFormatter.direction(direction)} · gusts ${u.wind(gust)}",
             style = MaterialTheme.typography.bodySmall,
@@ -386,4 +401,157 @@ fun DrawScope.drawMoon(moon: MoonPhase, dark: Color, lit: Color) {
         close()
     }
     drawPath(path, lit)
+}
+
+@Composable
+private fun Droplet(fraction: Float, modifier: Modifier) {
+    val c = Nimbus.colors
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val path = Path().apply {
+            moveTo(w / 2, 0f)
+            cubicTo(w * 0.55f, h * 0.2f, w, h * 0.4f, w, h - w / 2)
+            arcTo(Rect(0f, h - w, w, h), 0f, 180f, false)
+            cubicTo(0f, h * 0.4f, w * 0.45f, h * 0.2f, w / 2, 0f)
+            close()
+        }
+        drawPath(path, c.divider)
+        clipPath(path) {
+            val top = h * (1 - fraction.coerceIn(0f, 1f))
+            drawRect(Brush.verticalGradient(listOf(c.precipSoft, c.precip), top, h), Offset(0f, top), Size(w, h - top))
+        }
+        drawPath(path, c.textTertiary.copy(alpha = 0.6f), style = Stroke(1.5.dp.toPx()))
+    }
+}
+
+@Composable
+private fun UvCurve(values: List<Double>, nowIndex: Int, modifier: Modifier) {
+    val c = Nimbus.colors
+    if (values.size < 2) return
+    Canvas(modifier) {
+        val max = maxOf(values.max(), 3.0)
+        fun pt(i: Int) = Offset(size.width * i / (values.size - 1), size.height * (1 - (values[i] / max).toFloat()))
+        val line = Path().apply { values.indices.forEach { i -> pt(i).let { if (i == 0) moveTo(it.x, it.y) else lineTo(it.x, it.y) } } }
+        val area = Path().apply { addPath(line); lineTo(size.width, size.height); lineTo(0f, size.height); close() }
+        val grad = Brush.verticalGradient(listOf(WeatherPalette.uv(max), WeatherPalette.uv(0.0)))
+        drawPath(area, grad, alpha = 0.35f)
+        drawPath(line, grad, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
+        if (nowIndex in values.indices) {
+            val p = pt(nowIndex)
+            drawCircle(c.surface, 4.5.dp.toPx(), p)
+            drawCircle(c.text, 2.8.dp.toPx(), p)
+        }
+    }
+}
+
+@Composable
+private fun Thermometer(actual: Double, feels: Double, modifier: Modifier) {
+    val c = Nimbus.colors
+    val palette = LocalTempPalette.current
+    Canvas(modifier) {
+        val tubeW = 9.dp.toPx()
+        val bulb = 8.dp.toPx()
+        val cx = tubeW / 2 + 2.dp.toPx()
+        val bulbCy = size.height - bulb
+        val tubeTop = 2.dp.toPx()
+        val span = bulbCy - tubeTop
+        fun y(t: Double) = bulbCy - span * ((t + 10) / 50).coerceIn(0.0, 1.0).toFloat()
+        drawRoundRect(c.divider, Offset(cx - tubeW / 2, tubeTop), Size(tubeW, span + bulb), CornerRadius(tubeW / 2))
+        drawCircle(c.divider, bulb, Offset(cx, bulbCy))
+        val fill = WeatherPalette.temperature(actual, palette)
+        drawRoundRect(fill, Offset(cx - 2.5.dp.toPx(), y(actual)), Size(5.dp.toPx(), bulbCy - y(actual)), CornerRadius(2.5.dp.toPx()))
+        drawCircle(fill, bulb - 2.dp.toPx(), Offset(cx, bulbCy))
+        val fy = y(feels)
+        val fc = WeatherPalette.temperature(feels, palette)
+        drawLine(fc, Offset(cx + tubeW / 2 + 2.dp.toPx(), fy), Offset(size.width - 6.dp.toPx(), fy), 2.dp.toPx(), StrokeCap.Round)
+        drawCircle(fc, 3.dp.toPx(), Offset(size.width - 4.dp.toPx(), fy))
+    }
+}
+
+@Composable
+private fun RainGauge(fraction: Float, modifier: Modifier) {
+    val c = Nimbus.colors
+    Canvas(modifier) {
+        val r = CornerRadius(5.dp.toPx())
+        drawRoundRect(c.divider, Offset.Zero, size, r)
+        val fh = (size.height * fraction.coerceIn(0f, 1f)).let { if (fraction > 0f) maxOf(it, 3.dp.toPx()) else 0f }
+        clipPath(Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(Rect(Offset.Zero, size), r)) }) {
+            drawRect(c.precip, Offset(0f, size.height - fh), Size(size.width, fh))
+        }
+        listOf(0.25f, 0.5f, 0.75f).forEach {
+            val y = size.height * it
+            drawLine(c.textTertiary.copy(alpha = 0.7f), Offset(size.width - 7.dp.toPx(), y), Offset(size.width, y), 1.dp.toPx())
+        }
+    }
+}
+
+@Composable
+private fun PressureDial(hpa: Double, modifier: Modifier) {
+    val c = Nimbus.colors
+    Canvas(modifier) {
+        val stroke = 5.dp.toPx()
+        val d = size.width - stroke
+        val tl = Offset(stroke / 2, stroke / 2)
+        val lowEnd = (1005 - 970) / 80f
+        val highStart = (1022 - 970) / 80f
+        val start = 160f
+        val sweep = 220f
+        fun seg(a: Float, b: Float, col: Color) =
+            drawArc(col, start + sweep * a, sweep * (b - a), false, tl, Size(d, d), style = Stroke(stroke, cap = StrokeCap.Butt))
+        seg(0f, lowEnd, Color(0xFF5EA2F0))
+        seg(lowEnd, highStart, Color(0xFF8FE6D2))
+        seg(highStart, 1f, Color(0xFFB4C2D4))
+        val f = ((hpa - 970) / 80).toFloat().coerceIn(0f, 1f)
+        val a = (start + sweep * f) * PI / 180
+        val center = Offset(size.width / 2, size.height * 0.62f)
+        val tip = center + Offset((cos(a) * d * 0.4f).toFloat(), (sin(a) * d * 0.4f).toFloat())
+        drawLine(c.text, center, tip, 2.dp.toPx(), StrokeCap.Round)
+        drawCircle(c.text, 3.dp.toPx(), center)
+    }
+}
+
+@Composable
+private fun HorizonStrip(metres: Double, modifier: Modifier) {
+    val c = Nimbus.colors
+    Canvas(modifier) {
+        val r = CornerRadius(8.dp.toPx())
+        val clip = Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(Rect(Offset.Zero, size), r)) }
+        clipPath(clip) {
+            drawRect(Brush.verticalGradient(listOf(Color(0xFF7FB3F0), Color(0xFFCFE4FA))))
+            val w = size.width
+            val h = size.height
+            fun ridge(col: Color, base: Float, peak: Float, shift: Float) = drawPath(
+                Path().apply {
+                    moveTo(0f, h)
+                    lineTo(0f, h * base)
+                    lineTo(w * (0.3f + shift), h * peak)
+                    lineTo(w * (0.55f + shift), h * base)
+                    lineTo(w * (0.8f + shift), h * (peak + 0.08f))
+                    lineTo(w, h * base)
+                    lineTo(w, h)
+                    close()
+                },
+                col,
+            )
+            ridge(Color(0xFF8CA3BD), 0.62f, 0.3f, -0.1f)
+            ridge(Color(0xFF4F6D8F), 0.8f, 0.5f, 0.1f)
+            val fog = (1f - (metres / 10_000).toFloat()).coerceIn(0f, 1f)
+            drawRect(Color(0xFFE6EBF0).copy(alpha = fog * 0.92f))
+        }
+    }
+}
+
+@Composable
+private fun WindBar(speed: Double, gust: Double) {
+    val c = Nimbus.colors
+    Canvas(Modifier.fillMaxWidth().height(8.dp)) {
+        val h = 5.dp.toPx()
+        val y = (size.height - h) / 2
+        fun x(v: Double) = size.width * (v / 90).toFloat().coerceIn(0f, 1f)
+        drawRoundRect(c.divider, Offset(0f, y), Size(size.width, h), CornerRadius(h / 2))
+        drawRoundRect(Color(0xFF22B8A0), Offset(0f, y), Size(maxOf(x(speed), h), h), CornerRadius(h / 2))
+        val gx = x(gust).coerceIn(1.dp.toPx(), size.width - 1.dp.toPx())
+        drawLine(c.text, Offset(gx, 0f), Offset(gx, size.height), 2.dp.toPx(), StrokeCap.Round)
+    }
 }

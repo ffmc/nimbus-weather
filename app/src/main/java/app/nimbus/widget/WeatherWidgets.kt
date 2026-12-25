@@ -450,7 +450,6 @@ private fun PlaceLine(m: WidgetModel, daily: Boolean?) {
             maxLines = 1,
             modifier = GlanceModifier.defaultWeight(),
         )
-        if (daily != null) ViewToggle(daily)
     }
 }
 
@@ -502,9 +501,12 @@ private fun CurrentColumn(
     val temp = m.units.temp(m.temperature)
     val low = inner < 110
     val tempH = (if (low) 40 else 52).sc(fs)
-    var left = inner - 22.sc(fs) - tempH - (if (wind == true) row else 0) - (if (split) 2 * row else if (rain == true) row else 0)
+    val toggleRow = ((if (low) PILL_H_LOW else PILL_H) + 4).sc(fs)
+    var left = inner - 22.sc(fs) - tempH - (if (wind == true) row else 0) - (if (split) 2 * row else if (rain == true && daily == null) row else 0) - (if (daily != null) toggleRow else 0)
     var showRain = rain == true && !split
-    if (rain == null && !split && m.today != null && left >= row) { showRain = true; left -= row }
+    if (rain == null && !split && m.today != null) {
+        if (daily != null) showRain = true else if (left >= row) { showRain = true; left -= row }
+    }
     val showCond = left >= 26.sc(fs).also { if (left >= it) left -= it }
     val showHl = width >= 90 && left >= 18.sc(fs).also { if (left >= it && width >= 90) left -= it }
     var showWind = wind == true
@@ -550,16 +552,20 @@ private fun CurrentColumn(
                 Text("${t.precipProbability}%", style = W.style(13, W.precip), maxLines = 1)
             }
         }
-        if (showRain) m.today?.let { t ->
-            Row(GlanceModifier.fillMaxWidth().height(row.dp), verticalAlignment = Alignment.CenterVertically) {
-                MeasureIcon(R.drawable.ic_rain, W.precip)
-                Spacer(GlanceModifier.width(3.dp))
-                Text("${t.precipProbability}%", style = W.style(13, W.precip), maxLines = 1)
-                if (!compact) {
-                    Spacer(GlanceModifier.width(4.dp))
-                    MeasureIcon(R.drawable.ic_precip, W.precip)
-                    Spacer(GlanceModifier.width(2.dp))
-                    Text(m.units.precipCompact(t.precipSum), style = W.style(13, W.precip), maxLines = 1)
+        if (showRain || daily != null) Row(GlanceModifier.fillMaxWidth().height((if (daily != null) toggleRow else row).dp), verticalAlignment = Alignment.Bottom) {
+            if (daily != null) ViewToggle(daily, low)
+            Spacer(GlanceModifier.defaultWeight())
+            if (showRain) m.today?.let { t ->
+                Row(GlanceModifier.height(row.dp), verticalAlignment = Alignment.CenterVertically) {
+                    MeasureIcon(R.drawable.ic_rain, W.precip)
+                    Spacer(GlanceModifier.width(3.dp))
+                    Text("${t.precipProbability}%", style = W.style(13, W.precip), maxLines = 1)
+                    if (!compact && (daily == null || width >= 150)) {
+                        Spacer(GlanceModifier.width(4.dp))
+                        MeasureIcon(R.drawable.ic_precip, W.precip)
+                        Spacer(GlanceModifier.width(2.dp))
+                        Text(m.units.precipCompact(t.precipSum), style = W.style(13, W.precip), maxLines = 1)
+                    }
                 }
             }
         }
@@ -718,18 +724,22 @@ private fun pill(widthDp: Int, heightDp: Int, at: Float): ImageProvider {
     return ImageProvider(bmp)
 }
 
-private const val PILL_W = 40
-private const val PILL_H = 20
+private const val PILL_W = 52
+private const val PILL_H = 26
+private const val PILL_W_LOW = 40
+private const val PILL_H_LOW = 18
 private val unselectedIcon: androidx.glance.unit.ColorProvider get() = if (Ink.light) W.secondary else provider(0xE6FFFFFF.toInt())
 private val selectedIcon: androidx.glance.unit.ColorProvider get() = if (Ink.light) W.text else provider(0xFF33415C.toInt())
 
 /** Hours and days icons in one pill; the selected one sits on the highlight. Any tap on it switches. */
 @Composable
-private fun ViewToggle(daily: Boolean) {
+private fun ViewToggle(daily: Boolean, small: Boolean = false) {
+    val pw = if (small) PILL_W_LOW else PILL_W
+    val ph = if (small) PILL_H_LOW else PILL_H
     val at = LocalPill.current ?: if (daily) 1f else 0f
-    Box(GlanceModifier.size(PILL_W.dp, (PILL_H + 2).dp), contentAlignment = Alignment.CenterStart) {
-    Box(GlanceModifier.size(PILL_W.dp, PILL_H.dp).clickable(actionRunCallback<ToggleViewAction>()), contentAlignment = Alignment.CenterStart) {
-        Image(pill(PILL_W, PILL_H, at), contentDescription = null, contentScale = ContentScale.FillBounds, modifier = GlanceModifier.fillMaxSize())
+    Box(GlanceModifier.size(pw.dp, (ph + 2).dp), contentAlignment = Alignment.CenterStart) {
+    Box(GlanceModifier.size(pw.dp, ph.dp).clickable(actionRunCallback<ToggleViewAction>()), contentAlignment = Alignment.CenterStart) {
+        Image(pill(pw, ph, at), contentDescription = null, contentScale = ContentScale.FillBounds, modifier = GlanceModifier.fillMaxSize())
         Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             listOf(R.drawable.ic_view_hours to "Hours", R.drawable.ic_view_days to "Days").forEachIndexed { i, (icon, label) ->
                 val selected = (at >= 0.5f) == (i == 1)
@@ -738,7 +748,7 @@ private fun ViewToggle(daily: Boolean) {
                         ImageProvider(icon),
                         contentDescription = if (selected) "$label, selected" else "Show ${label.lowercase()}",
                         colorFilter = ColorFilter.tint(if (selected) selectedIcon else unselectedIcon),
-                        modifier = GlanceModifier.size(12.dp),
+                        modifier = GlanceModifier.size(if (small) 14.dp else 16.dp),
                     )
                 }
             }
