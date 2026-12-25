@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import app.nimbus.domain.GlanceChart
 import app.nimbus.domain.HomeCard
 import app.nimbus.domain.Place
 import app.nimbus.domain.Signal
@@ -40,6 +41,7 @@ data class Settings(
     val hiddenCards: Set<HomeCard> = emptySet(),
     val dismissedAlerts: Set<String> = emptySet(),
     val hiddenSignals: Set<Signal> = emptySet(),
+    val glanceChart: GlanceChart = GlanceChart.Auto,
 )
 
 private val Context.dataStore by preferencesDataStore(name = "nimbus")
@@ -63,6 +65,7 @@ class SettingsStore(private val context: Context) {
         val hiddenCards = stringSetPreferencesKey("hidden_cards")
         val dismissedAlerts = stringSetPreferencesKey("dismissed_alerts")
         val hiddenSignals = stringSetPreferencesKey("hidden_signals")
+        val glanceChart = stringPreferencesKey("glance_chart")
         val places = stringPreferencesKey("saved_places")
         val lastLocation = stringPreferencesKey("last_location")
         val notifiedAlerts = stringSetPreferencesKey("notified_alerts")
@@ -85,6 +88,7 @@ class SettingsStore(private val context: Context) {
             hiddenCards = HomeCard.parseSet(p[Keys.hiddenCards]),
             dismissedAlerts = p[Keys.dismissedAlerts].orEmpty(),
             hiddenSignals = Signal.alerts.filter { it.name in p[Keys.hiddenSignals].orEmpty() }.toSet(),
+            glanceChart = p[Keys.glanceChart]?.let { runCatching { GlanceChart.valueOf(it) }.getOrNull() } ?: GlanceChart.Auto,
         )
     }
 
@@ -111,6 +115,8 @@ class SettingsStore(private val context: Context) {
     }
 
     suspend fun setHiddenSignals(signals: Set<Signal>) = store.edit { it[Keys.hiddenSignals] = signals.map { s -> s.name }.toSet() }
+
+    suspend fun setGlanceChart(chart: GlanceChart) = store.edit { it[Keys.glanceChart] = chart.name }
 
     suspend fun dismissAlerts(ids: Collection<String>) = store.edit { p ->
         p[Keys.dismissedAlerts] = (p[Keys.dismissedAlerts].orEmpty() + ids).toList().takeLast(100).toSet()

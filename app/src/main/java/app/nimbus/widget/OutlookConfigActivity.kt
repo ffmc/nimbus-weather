@@ -33,16 +33,16 @@ import androidx.lifecycle.lifecycleScope
 import app.nimbus.data.DarkStyle
 import app.nimbus.data.Settings
 import app.nimbus.data.ThemeMode
+import app.nimbus.domain.GlanceChart
 import app.nimbus.domain.Signal
 import app.nimbus.domain.UnitSystem
 import app.nimbus.graph
-import app.nimbus.ui.components.NimbusCard
-import app.nimbus.ui.settings.SignalSwitches
+import app.nimbus.ui.settings.GlanceOptions
 import app.nimbus.ui.theme.Nimbus
 import app.nimbus.ui.theme.NimbusTheme
 import kotlinx.coroutines.launch
 
-/** Shown when a Nimbus Glance widget is added or edited: which alerts it may show. */
+/** Shown when a Nimbus Glance widget is added or edited: which alerts and chart it shows. */
 class OutlookConfigActivity : ComponentActivity() {
     private var settings by mutableStateOf<Settings?>(null)
     private var saving = false
@@ -64,11 +64,12 @@ class OutlookConfigActivity : ComponentActivity() {
                 ThemeMode.Dark -> true
             }
             NimbusTheme(dark, grey = s.darkStyle == DarkStyle.Grey) {
-                OutlookConfig(s.hiddenSignals, s.units, { settings = s.copy(hiddenSignals = it) }) {
+                OutlookConfig(s.hiddenSignals, s.glanceChart, s.units, { settings = s.copy(hiddenSignals = it) }, { settings = s.copy(glanceChart = it) }) {
                     if (!saving) {
                         saving = true
                         lifecycleScope.launch {
                             graph.settings.setHiddenSignals(s.hiddenSignals)
+                            graph.settings.setGlanceChart(s.glanceChart)
                             // Android sends no first update to a widget with a setup screen.
                             OutlookWidget().update(this@OutlookConfigActivity, GlanceAppWidgetManager(this@OutlookConfigActivity).getGlanceIdBy(widgetId))
                             WidgetUpdater.updateAll(this@OutlookConfigActivity)
@@ -83,7 +84,10 @@ class OutlookConfigActivity : ComponentActivity() {
 }
 
 @Composable
-internal fun OutlookConfig(hidden: Set<Signal>, units: UnitSystem, onChange: (Set<Signal>) -> Unit, onDone: () -> Unit) {
+internal fun OutlookConfig(
+    hidden: Set<Signal>, chart: GlanceChart, units: UnitSystem,
+    onHidden: (Set<Signal>) -> Unit, onChart: (GlanceChart) -> Unit, onDone: () -> Unit,
+) {
     val c = Nimbus.colors
     Column(
         Modifier.fillMaxSize().background(c.background).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -91,10 +95,10 @@ internal fun OutlookConfig(hidden: Set<Signal>, units: UnitSystem, onChange: (Se
     ) {
         Text("Nimbus Glance", style = MaterialTheme.typography.titleLarge, color = c.text)
         Text(
-            "Choose which alerts to show. You can change this later in the app, in Settings > Widgets. The choice applies to every Nimbus Glance widget.",
+            "Choose what to show. You can change this later in the app, in Settings > Widgets. The choice applies to every Nimbus Glance widget.",
             style = MaterialTheme.typography.bodyMedium, color = c.textSecondary,
         )
-        NimbusCard(Modifier.fillMaxWidth()) { SignalSwitches(hidden, units, onChange) }
+        GlanceOptions(hidden, chart, units, onHidden, onChart)
         Button(
             onClick = onDone,
             colors = ButtonDefaults.buttonColors(containerColor = c.control, contentColor = Color.White),

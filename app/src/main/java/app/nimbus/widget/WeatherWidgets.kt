@@ -79,6 +79,7 @@ import app.nimbus.R
 import app.nimbus.data.DarkStyle
 import app.nimbus.domain.Condition
 import app.nimbus.domain.DayPoint
+import app.nimbus.domain.GlanceChart
 import app.nimbus.domain.HourPoint
 import app.nimbus.domain.Intensity
 import app.nimbus.domain.Outlook
@@ -111,6 +112,7 @@ class WidgetModel(
     val light: Boolean = false,
     val grey: Boolean = false,
     val hiddenSignals: Set<Signal> = emptySet(),
+    val glanceChart: GlanceChart = GlanceChart.Auto,
 ) {
     val hours: List<HourPoint> = bundle.hourly.filter { it.time + 3600 > now }
     val days: List<DayPoint> = bundle.daily.filter { it.date + 86400 > now }
@@ -144,6 +146,7 @@ object WidgetData {
             palette = g.settings.current().tempPalette,
             iconSet = g.settings.current().iconSet,
             hiddenSignals = g.settings.current().hiddenSignals,
+            glanceChart = g.settings.current().glanceChart,
             grey = g.settings.current().darkStyle == DarkStyle.Grey,
             plain = !g.settings.current().widgetWeatherBackground,
             light = !g.settings.current().widgetWeatherBackground &&
@@ -586,7 +589,13 @@ private fun CurrentColumn(
         PlaceLine(m, daily, placeH)
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
             Text(temp, style = W.style(tempFont), maxLines = 1)
-            m.feelsLike?.takeIf { !toggleBeside && temp.length < 4 && width >= 110 }?.let { Text("/${m.units.temp(it)}", style = W.style(15, W.secondary), maxLines = 1, modifier = GlanceModifier.padding(start = 2.dp, bottom = 6.dp)) }
+            m.feelsLike?.takeIf { !toggleBeside && temp.length < 4 && width >= 110 }?.let {
+                val feels = "feels ${m.units.temp(it)}"
+                val paint = Paint().apply { textSize = tempFont * fs }
+                val room = width - paint.measureText(temp) - 6
+                val feelsFont = (13 downTo 11).firstOrNull { size -> paint.textSize = size * fs; paint.measureText(feels) <= room }
+                if (feelsFont != null) Text(feels, style = W.style(feelsFont, W.secondary), maxLines = 1, modifier = GlanceModifier.padding(start = 4.dp, bottom = 6.dp))
+            }
             if (daily != null && toggleBeside) {
                 Spacer(GlanceModifier.defaultWeight())
                 ViewToggle(daily)

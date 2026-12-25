@@ -141,5 +141,12 @@ class OutlookTest {
         assertEquals(listOf("Between 20°"), none.lines.map { it.lead })
     }
 
+    @Test fun roughWeatherIsKnownEvenWithItsAlertsHidden() {
+        val hidden = Signal.alerts.toSet()
+        assertEquals(true, outlook(bundle(rain = 12..13), hidden = hidden).rough)
+        assertEquals(true, outlook(bundle(gust = mapOf(14..16 to 55.0)), hidden = hidden).rough)
+        assertEquals(false, outlook(bundle(temp = { if (it in 14..17) 34.0 else 29.0 })).rough)
+    }
+
     @Test fun noHoursLeft() = assertEquals("No forecast yet", text(bundle().copy(hourly = emptyList()), NOW + 100 * h).first())
 }

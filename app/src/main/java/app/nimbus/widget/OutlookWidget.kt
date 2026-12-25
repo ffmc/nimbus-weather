@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import androidx.compose.runtime.Composable
@@ -50,10 +51,13 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import app.nimbus.MainActivity
 import app.nimbus.R
+import app.nimbus.domain.GlanceChart
+import app.nimbus.domain.Intensity
 import app.nimbus.domain.Outlook
 import app.nimbus.domain.OutlookLine
 import app.nimbus.domain.Signal
 import app.nimbus.domain.UnitSystem
+import app.nimbus.domain.lineYs
 import app.nimbus.graph
 import app.nimbus.ui.icons.WeatherIconPainter
 
@@ -100,7 +104,7 @@ private class Draw(val m: WidgetModel, val tone: Tone, val dark: Boolean, val fs
     fun color(soft: Boolean = false) = (if (soft) tone.soft else tone.text).let { ColorProvider(Color(it), Color(it)) }
 
     val temp = m.units.temp(m.temperature)
-    val feels = (m.feelsLike ?: m.hours.firstOrNull()?.feelsLike)?.let { "/${m.units.temp(it)}" }
+    val feels = (m.feelsLike ?: m.hours.firstOrNull()?.feelsLike)?.let { "feels ${m.units.temp(it)}" }
 }
 
 private fun OutlookLine.full() = "$lead $rest".trim()
@@ -171,11 +175,11 @@ private fun Mark(d: Draw, res: Int, size: Int, label: String? = null) {
 private fun Temperature(d: Draw, size: Int, feels: Boolean) {
     Row(verticalAlignment = Alignment.Bottom) {
         Text(d.temp, style = d.style(size), maxLines = 1)
-        if (feels && d.feels != null) Text(d.feels, style = d.style(14, soft = true), maxLines = 1, modifier = GlanceModifier.padding(start = 2.dp, bottom = if (size > 28) 5.dp else 3.dp))
+        if (feels && d.feels != null) Text(d.feels, style = d.style(13, soft = true), maxLines = 1, modifier = GlanceModifier.padding(start = 5.dp, bottom = if (size > 28) 5.dp else 3.dp))
     }
 }
 
-private fun feelsWidth(d: Draw) = d.feels?.let { d.width(it, 14) + 2 } ?: 0f
+private fun feelsWidth(d: Draw) = d.feels?.let { d.width(it, 13) + 5 } ?: 0f
 
 /** One row high: icon, temperature and up to two lines. */
 @Composable
@@ -184,7 +188,8 @@ private fun Strip(d: Draw, w: Int, h: Int) {
     val tempSize = if (h < 40 * d.fs) 26 else 32
     val warnWidth = if (o.warning != null) 22 else 0
     val base = 34 + 8 + d.width(d.temp, tempSize) + warnWidth + 12
-    val feels = w - base - feelsWidth(d) >= 150 * d.fs
+    val beside = (w - base - feelsWidth(d)).toInt()
+    val feels = beside >= 150 * d.fs && o.lines.all { d.fits(it.compact(), 14, beside, medium = true) }
     val room = (w - base - if (feels) feelsWidth(d) else 0f).toInt()
     val main = o.lines[0]
     val split = main.rest.isNotEmpty() && !d.fits(main.compact(), 14, room, medium = true)
@@ -273,130 +278,221 @@ private fun Wide(d: Draw, w: Int, h: Int) {
     val second = o.lines.getOrNull(1)
     val headSize = d.fit(main.full(), w, 24 downTo 16, medium = true)
     val subSize = second?.let { d.fit(it.full(), w, 16 downTo 13) } ?: 0
-    val fixed = ((26 + headSize + subSize) * 1.25f * d.fs).toInt() + (24 * d.fs).toInt() + 4
+    val tempSize = if (h >= 130 * d.fs) 34 else 26
+    val fixed = ((tempSize + headSize + subSize) * 1.25f * d.fs).toInt() + (24 * d.fs).toInt() + 4
     val chart = (h - fixed - 32).coerceAtMost(210)
     val withChart = chart >= 90 && o.hours.size >= 4
+    val rainChart = when (d.m.glanceChart) {
+        GlanceChart.Auto -> o.rough
+        GlanceChart.Rain -> true
+        GlanceChart.Temperature -> false
+    }
+    val place = d.m.bundle.place
+    val until = o.warning?.until?.let { "until $it" }?.takeIf {
+        d.width(place.name, 14, medium = true) + d.width(it, 13) + d.width(d.temp, tempSize) + feelsWidth(d) + 90 <= w
+    }
     Column(GlanceModifier.fillMaxSize()) {
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Row(GlanceModifier.defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
-                val place = d.m.bundle.place
                 if (place.isCurrentLocation) {
                     Mark(d, R.drawable.ic_near_me, 12, "Current location")
                     Spacer(GlanceModifier.width(5.dp))
                 }
                 Text(place.name, style = d.style(14, medium = true), maxLines = 1)
-                o.warning?.let {
+                if (o.warning != null) {
                     Spacer(GlanceModifier.width(8.dp))
                     Mark(d, R.drawable.ic_stat_alert, 14, "Weather warning")
                     Spacer(GlanceModifier.width(3.dp))
-                    if (it.until != null) Text("until ${it.until}", style = d.style(13, soft = true), maxLines = 1)
+                    if (until != null) Text(until, style = d.style(13, soft = true), maxLines = 1)
                 }
             }
-            Sky(d, 26)
+            Sky(d, if (tempSize > 26) 32 else 26)
             Spacer(GlanceModifier.width(6.dp))
-            Temperature(d, 26, feels = true)
+            Temperature(d, tempSize, feels = true)
         }
         if (withChart) Spacer(GlanceModifier.height(12.dp)) else Spacer(GlanceModifier.defaultWeight())
         Text(main.full(), style = d.style(headSize, medium = true), maxLines = 1)
         if (second != null) Text(second.full(), style = d.style(subSize), maxLines = 1, modifier = GlanceModifier.padding(top = 2.dp))
         Spacer(GlanceModifier.defaultWeight())
         if (withChart) {
-            Image(ImageProvider(chart(d, w, chart)), contentDescription = "Rain and gusts for the next 12 hours", contentScale = ContentScale.FillBounds, modifier = GlanceModifier.fillMaxWidth().height(chart.dp))
+            val painter = ChartPainter(d, w, chart)
+            Image(ImageProvider(if (rainChart) painter.rain() else painter.temperature()), contentDescription = "${if (rainChart) "Rain and gusts" else "Temperature"} for the next 12 hours", contentScale = ContentScale.FillBounds, modifier = GlanceModifier.fillMaxWidth().height(chart.dp))
             Spacer(GlanceModifier.defaultWeight())
         }
         Numbers(d, w)
     }
 }
 
-/** Rain over the next 12 hours on the left, wind now on the right; the least important parts go first when it is narrow. */
+private class Metric(val icon: Int?, val name: String, val value: String, val extra: String = "")
+
+/** Rain over the next 12 hours, wind and humidity now, and today's high and low, as many as fit from the left. */
 @Composable
 private fun Numbers(d: Draw, w: Int) {
     val m = d.m
     val o = m.outlook
     val current = m.bundle.current
-    val speed = if (m.stale) m.hours.firstOrNull()?.windSpeed ?: current.windSpeed else current.windSpeed
-    val gustNow = if (m.stale) m.hours.firstOrNull()?.windGust ?: current.windGust else current.windGust
+    val hour = m.hours.firstOrNull()?.takeIf { m.stale }
     val amount = if (o.rainAmount > 0) m.units.precip(o.rainAmount) else if (m.units.system == UnitSystem.Imperial) "0 in" else "0 mm"
     val chance = o.rainChance?.let { "$it%" }
-    val wind = "${m.units.windValue(speed)}"
-    val gust = "gust ${m.units.windValue(gustNow)}"
-    val options = listOf(amount to "$gust ${m.units.windUnit}", amount to gust, "" to gust, "" to "")
+    val steady = m.units.windValue(hour?.windSpeed ?: current.windSpeed)
+    val gust = m.units.windValue(hour?.windGust ?: current.windGust)
+    val wind = if (gust > steady) "$steady–$gust" else "$steady"
     val size = if (w < 180) 15 else 16
-    val icons = 2 * 22 + 12
-    val (extra, gustText) = options.firstOrNull { (a, g) ->
-        val left = d.width(chance ?: amount, size, medium = true) + if (chance != null && a.isNotEmpty()) d.width(a, size) + 6 else 0f
-        val right = d.width(wind, size, medium = true) + if (g.isNotEmpty()) d.width(g, size) + 6 else 0f
-        left + right + icons <= w
-    } ?: options.last()
+
+    fun metrics(amounts: Boolean, wind: String, unit: String = "") = listOfNotNull(
+        Metric(R.drawable.ic_rain, "Rain", chance ?: amount, if (amounts && chance != null) amount else ""),
+        Metric(R.drawable.ic_wind, "Wind", wind, unit),
+        Metric(R.drawable.ic_humidity, "Humidity", "${hour?.humidity ?: current.humidity}%"),
+        m.today?.let { Metric(null, "High and low", "H ${m.units.temp(it.tempMax)}", "L ${m.units.temp(it.tempMin)}") },
+    )
+    fun width(x: Metric) = (if (x.icon != null) 22f else 0f) + d.width(x.value, size, medium = true) + if (x.extra.isNotEmpty()) d.width(x.extra, size) + 5 else 0f
+    fun fitting(list: List<Metric>) = list.indices.reversed().map { list.take(it + 1) }.firstOrNull { l -> l.sumOf { width(it).toDouble() } + TIGHT_GAP * (l.size - 1) <= w }.orEmpty()
+
+    // Rain and wind keep their details before humidity and high/low get a place.
+    val shown = listOf(
+        metrics(true, wind, m.units.windUnit),
+        metrics(true, wind),
+        metrics(false, wind),
+        metrics(false, "$steady"),
+    ).map(::fitting).let { all -> all.firstOrNull { it.size >= 3 } ?: all.firstOrNull { it.size >= 2 } ?: all.last() }
+    val spare = w - shown.sumOf { width(it).toDouble() }
+    val gap = if (shown.size > 1) (spare / (shown.size - 1)).toInt().coerceIn(TIGHT_GAP, METRIC_GAP) else 0
     Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Mark(d, R.drawable.ic_rain, 17, "Rain")
-        Spacer(GlanceModifier.width(5.dp))
-        Text(chance ?: amount, style = d.style(size, medium = true), maxLines = 1)
-        if (chance != null && extra.isNotEmpty()) Text(extra, style = d.style(size, soft = true), maxLines = 1, modifier = GlanceModifier.padding(start = 6.dp))
-        Spacer(GlanceModifier.defaultWeight())
-        Mark(d, R.drawable.ic_wind, 17, "Wind")
-        Spacer(GlanceModifier.width(5.dp))
-        Text(wind, style = d.style(size, medium = true), maxLines = 1)
-        if (gustText.isNotEmpty()) Text(gustText, style = d.style(size, soft = true), maxLines = 1, modifier = GlanceModifier.padding(start = 6.dp))
-    }
-}
-
-/** Rain bars over gust bars, one per hour, with each lane's peak written on it and a temperature drop marked. */
-private fun chart(d: Draw, widthDp: Int, heightDp: Int): Bitmap {
-    val k = 3f
-    val hours = d.m.outlook.hours
-    val bmp = Bitmap.createBitmap((widthDp * k).toInt(), (heightDp * k).toInt(), Bitmap.Config.ARGB_8888)
-    val c = Canvas(bmp)
-    c.scale(k, k)
-    val p = Paint(Paint.ANTI_ALIAS_FLAG)
-    val t = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = 11 * d.fs }
-    val label = 13 * d.fs
-    val col = widthDp / hours.size.toFloat()
-    val bottom = heightDp - label - 3
-    val dropRow = if (d.m.outlook.drop != null) label else 0f
-    val lane = (bottom - dropRow - 6) / 2
-    fun faint(color: Int) = (color and 0xFFFFFF) or 0x59000000
-
-    fun lane(base: Float, values: List<Double>, full: Double, text: (Double) -> String, strong: (Double) -> Boolean) {
-        val area = lane - label - 2
-        val peak = values.indices.maxBy { values[it] }
-        values.forEachIndexed { i, v ->
-            val height = maxOf((v / full).toFloat() * area, 1.5f)
-            p.color = if (strong(v)) d.tone.text else faint(d.tone.text)
-            val r = minOf(3f, height / 2)
-            c.drawRoundRect(RectF(i * col + 2, base - height, (i + 1) * col - 2, base), r, r, p)
-            if (i == peak && v > 0) {
-                t.color = d.tone.text
-                val half = t.measureText(text(v)) / 2
-                c.drawText(text(v), ((i + 0.5f) * col).coerceIn(half, widthDp - half), base - height - 3, t)
+        shown.forEachIndexed { i, x ->
+            // Glance caps a Row at 10 children, so each metric gets its own.
+            Row(GlanceModifier.padding(start = if (i > 0) gap.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (x.icon != null) {
+                    Mark(d, x.icon, 17, x.name)
+                    Spacer(GlanceModifier.width(5.dp))
+                }
+                Text(x.value, style = d.style(size, medium = true), maxLines = 1)
+                if (x.extra.isNotEmpty()) Text(x.extra, style = d.style(size, soft = true), maxLines = 1, modifier = GlanceModifier.padding(start = 5.dp))
             }
         }
     }
+}
 
-    d.m.outlook.drop?.let { (at, temp) ->
-        val x = ((at - hours.first().start) / 3600f * col).coerceIn(0f, widthDp.toFloat())
-        val text = d.m.units.temp(temp)
-        val half = t.measureText(text) / 2
+private const val METRIC_GAP = 14
+private const val TIGHT_GAP = 9
+
+/** Draws the chart for the next 12 hours: rain bars over a line of gusts, or a line of temperatures. */
+private class ChartPainter(private val d: Draw, private val widthDp: Int, private val heightDp: Int) {
+    private val o = d.m.outlook
+    private val hours = o.hours
+    private val k = 3f
+    private val bmp = Bitmap.createBitmap((widthDp * k).toInt(), (heightDp * k).toInt(), Bitmap.Config.ARGB_8888)
+    private val c = Canvas(bmp).apply { scale(k, k) }
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val t = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 11 * d.fs }
+    private val label = 13 * d.fs
+    private val col = widthDp / hours.size.toFloat()
+    private val bottom = heightDp - label - 3
+    private val faint = (d.tone.text and 0xFFFFFF) or 0x59000000
+
+    private fun x(time: Long) = (time - hours.first().start) / 3600f * col
+
+    private fun text(s: String, x: Float, y: Float) {
         t.color = d.tone.text
-        c.drawText(text, x.coerceIn(half, widthDp - half), label - 3, t)
-        p.color = faint(d.tone.text)
-        var y = label
-        while (y < bottom) {
-            c.drawRect(x - 0.5f, y, x + 0.5f, minOf(y + 3, bottom), p)
-            y += 6
-        }
+        t.textAlign = Paint.Align.CENTER
+        val half = t.measureText(s) / 2
+        c.drawText(s, x.coerceIn(half, widthDp - half), y, t)
     }
-    val rain = hours.map { it.rain }
-    lane(dropRow + lane, rain, maxOf(2.5, rain.max()), { d.m.units.precip(it) }) { it > 0 }
-    val gusts = hours.map { it.gust }
-    lane(bottom, gusts, maxOf(Outlook.STRONG_GUST, gusts.max()), { d.m.units.wind(it) }) { it >= Outlook.GUST }
 
-    t.color = d.tone.soft
-    t.textAlign = Paint.Align.LEFT
-    val names = hours.map { d.m.time.hour(it.start) }
-    val step = (1..hours.size).first { it * col >= names.maxOf(t::measureText) + 6 }
-    for (i in hours.indices step step) if (i * col + 2 + t.measureText(names[i]) <= widthDp) c.drawText(names[i], i * col + 2, heightDp - 3f, t)
-    return bmp
+    private fun dot(x: Float, y: Float) {
+        p.style = Paint.Style.FILL
+        p.color = d.tone.text
+        c.drawCircle(x.coerceIn(3.5f, widthDp - 3.5f), y, 3.5f, p)
+    }
+
+    /** A smooth line, thicker where [strong] says so. */
+    private fun line(xs: List<Float>, ys: List<Float>, strong: (Int) -> Boolean) {
+        p.style = Paint.Style.STROKE
+        p.strokeCap = Paint.Cap.ROUND
+        p.color = d.tone.text
+        // Flat at every peak and dip, so the curve never passes the values it joins.
+        val slopes = ys.indices.map { i ->
+            if (i == 0) return@map (ys[1] - ys[0]) / (xs[1] - xs[0])
+            if (i == ys.lastIndex) return@map (ys[i] - ys[i - 1]) / (xs[i] - xs[i - 1])
+            val before = (ys[i] - ys[i - 1]) / (xs[i] - xs[i - 1])
+            val after = (ys[i + 1] - ys[i]) / (xs[i + 1] - xs[i])
+            if (before * after <= 0) 0f else 2 * before * after / (before + after)
+        }
+        for (i in 1 until xs.size) {
+            val third = (xs[i] - xs[i - 1]) / 3
+            p.strokeWidth = if (strong(i - 1) || strong(i)) 4.5f else 2f
+            c.drawPath(Path().apply {
+                moveTo(xs[i - 1], ys[i - 1])
+                cubicTo(xs[i - 1] + third, ys[i - 1] + slopes[i - 1] * third, xs[i] - third, ys[i] - slopes[i] * third, xs[i], ys[i])
+            }, p)
+        }
+        p.style = Paint.Style.FILL
+    }
+
+    private fun hourLabels() {
+        t.color = d.tone.soft
+        t.textAlign = Paint.Align.LEFT
+        val names = hours.map { d.m.time.hour(it.start) }
+        val step = (1..hours.size).first { it * col >= names.maxOf(t::measureText) + 6 }
+        for (i in hours.indices step step) if (i * col + 2 + t.measureText(names[i]) <= widthDp) c.drawText(names[i], i * col + 2, heightDp - 3f, t)
+    }
+
+    fun rain(): Bitmap {
+        val top = if (o.drop != null) label else 0f
+        o.drop?.let { (at, temp) ->
+            val x = x(at).coerceIn(0f, widthDp.toFloat())
+            text(d.m.units.temp(temp), x, label - 3)
+            p.color = faint
+            var y = label
+            while (y < bottom) {
+                c.drawRect(x - 0.5f, y, x + 0.5f, minOf(y + 3, bottom), p)
+                y += 6
+            }
+        }
+        // Without rain the wind takes the whole height.
+        val wet = hours.any { it.rain > 0 }
+        val lane = if (wet) (bottom - top - 6) / 2 else bottom - top
+        val area = lane - label - 2
+        if (wet) {
+            val full = maxOf(Intensity.MODERATE, hours.maxOf { it.rain })
+            val peak = hours.indices.maxBy { hours[it].rain }
+            val base = top + lane
+            hours.forEachIndexed { i, h ->
+                val height = maxOf((h.rain / full).toFloat() * area, 1.5f)
+                p.color = if (h.rain > 0) d.tone.text else faint
+                val r = minOf(3f, height / 2)
+                c.drawRoundRect(RectF(i * col + 2, base - height, (i + 1) * col - 2, base), r, r, p)
+                if (i == peak) text(d.m.units.precip(h.rain), (i + 0.5f) * col, base - height - 3)
+            }
+        }
+        val least = hours.minOf { it.gust }
+        val range = maxOf(hours.maxOf { it.gust } - least, 30.0)
+        val xs = hours.indices.map { (it + 0.5f) * col }
+        val ys = hours.map { bottom - 3 - ((it.gust - least) / range).toFloat() * (area - 3) }
+        line(xs, ys) { hours[it].gust >= Outlook.GUST }
+        val peak = hours.indices.maxBy { hours[it].gust }
+        dot(xs[peak], ys[peak])
+        text(d.m.units.wind(hours[peak].gust), xs[peak], ys[peak] - 7)
+        hourLabels()
+        return bmp
+    }
+
+    fun temperature(): Bitmap {
+        val temps = o.temps.filter { it.first <= hours.last().end }
+        val values = temps.map { it.second }
+        val xs = temps.map { x(it.first).coerceIn(3.5f, widthDp - 3.5f) }
+        val ys = lineYs(listOf(values), label + 8, bottom - label - 6, 5.0)[0]
+        line(xs, ys) { false }
+        val high = values.indices.maxBy { values[it] }
+        val low = values.indices.minBy { values[it] }
+        dot(xs[high], ys[high])
+        text(d.m.units.temp(values[high]), xs[high], ys[high] - 8)
+        if (d.m.units.temp(values[low]) != d.m.units.temp(values[high])) {
+            dot(xs[low], ys[low])
+            text(d.m.units.temp(values[low]), xs[low], ys[low] + label + 3)
+        }
+        hourLabels()
+        return bmp
+    }
 }
 
 class OutlookWidgetReceiver : GlanceAppWidgetReceiver() {

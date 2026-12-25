@@ -9,6 +9,9 @@ enum class Signal(val label: String) {
     }
 }
 
+/** The chart on a large Nimbus Glance widget. */
+enum class GlanceChart(val label: String) { Auto("Automatic"), Rain("Rain and wind"), Temperature("Temperature") }
+
 /** [lead] and [rest] read as one line; [short] replaces [lead] where space is tight. */
 data class OutlookLine(val signal: Signal, val lead: String, val rest: String = "", val short: String = lead)
 
@@ -28,6 +31,10 @@ class Outlook(
     val rainAmount: Double,
     /** When a temperature drop ends, and how low it goes, even if it is not in [lines]. */
     val drop: Pair<Long, Double>?,
+    /** Temperatures from now on, by time. */
+    val temps: List<Pair<Long, Double>>,
+    /** Rain or strong gusts are coming, whether or not their alerts are shown. */
+    val rough: Boolean,
     /** The next moment the text would change without new data. */
     val changesAt: Long?,
 ) {
@@ -124,6 +131,8 @@ class Outlook(
                 rainChance = if (hasChance) hours.maxOfOrNull { it.chance } else null,
                 rainAmount = hours.sumOf { it.rain },
                 drop = fall,
+                temps = temps,
+                rough = wet != null || gusty.isNotEmpty(),
                 changesAt = changes.filter { it > now }.minOrNull(),
             )
         }

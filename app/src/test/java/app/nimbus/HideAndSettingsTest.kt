@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.nimbus.data.Settings
+import app.nimbus.domain.GlanceChart
 import app.nimbus.domain.Signal
 import app.nimbus.domain.Summary
 import app.nimbus.domain.UnitFormatter
@@ -38,12 +39,16 @@ class HideAndSettingsTest {
 
     @Test fun glanceAlertsCanBeSwitchedOff() {
         var saved = emptySet<Signal>()
+        var savedChart = GlanceChart.Auto
         compose.setContent {
             var hidden by remember { mutableStateOf(emptySet<Signal>()) }
-            NimbusTheme(true) { OutlookConfig(hidden, UnitSystem.Metric, { hidden = it }) { saved = hidden } }
+            var chart by remember { mutableStateOf(GlanceChart.Auto) }
+            NimbusTheme(true) { OutlookConfig(hidden, chart, UnitSystem.Metric, { hidden = it }, { chart = it }) { saved = hidden; savedChart = chart } }
         }
         compose.onAllNodes(isToggleable())[Signal.alerts.indexOf(Signal.Rain)].performClick()
+        compose.onNodeWithText("Temperature").performClick()
         compose.onNodeWithText("Done").performClick()
+        assertEquals(GlanceChart.Temperature, savedChart)
         assertEquals(setOf(Signal.Rain), saved)
     }
 

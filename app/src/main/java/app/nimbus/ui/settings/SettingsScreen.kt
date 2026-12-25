@@ -64,6 +64,7 @@ import app.nimbus.R
 import app.nimbus.data.DarkStyle
 import app.nimbus.data.Settings
 import app.nimbus.data.ThemeMode
+import app.nimbus.domain.GlanceChart
 import app.nimbus.domain.HomeCard
 import app.nimbus.domain.Outlook
 import app.nimbus.domain.Signal
@@ -101,6 +102,7 @@ fun SettingsScreen(
     onWidgetWeatherBackground: (Boolean) -> Unit = {},
     onDarkStyle: (DarkStyle) -> Unit = {},
     onHiddenSignals: (Set<Signal>) -> Unit = {},
+    onGlanceChart: (GlanceChart) -> Unit = {},
 ) {
     val c = Nimbus.colors
     var page by rememberSaveable { mutableStateOf<Page?>(null) }
@@ -255,7 +257,7 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.bodySmall, color = c.textSecondary,
                         )
                     }
-                    Group("Nimbus Glance alerts") { SignalSwitches(settings.hiddenSignals, settings.units, onHiddenSignals) }
+                    GlanceOptions(settings.hiddenSignals, settings.glanceChart, settings.units, onHiddenSignals, onGlanceChart)
                     }
                     Page.Notifications -> {
                     Group("Severe weather") {
@@ -296,9 +298,25 @@ fun SettingsScreen(
     }
 }
 
-/** Which alerts the Nimbus Glance widget shows. */
+/** What the Nimbus Glance widget shows. */
 @Composable
-internal fun SignalSwitches(hidden: Set<Signal>, system: UnitSystem, onChange: (Set<Signal>) -> Unit) {
+internal fun GlanceOptions(
+    hidden: Set<Signal>, chart: GlanceChart, system: UnitSystem,
+    onHidden: (Set<Signal>) -> Unit, onChart: (GlanceChart) -> Unit,
+) {
+    Group("Nimbus Glance alerts") { SignalSwitches(hidden, system, onHidden) }
+    Group("Nimbus Glance chart") {
+        Segmented(GlanceChart.entries.map { it.label to it }, chart, onChart)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Shown when the widget is large. Automatic shows rain and wind when rain or strong gusts are coming, and temperature otherwise.",
+            style = MaterialTheme.typography.bodySmall, color = Nimbus.colors.textSecondary,
+        )
+    }
+}
+
+@Composable
+private fun SignalSwitches(hidden: Set<Signal>, system: UnitSystem, onChange: (Set<Signal>) -> Unit) {
     val c = Nimbus.colors
     val units = UnitFormatter(system)
     Signal.alerts.forEach { signal ->

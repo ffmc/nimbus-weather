@@ -268,7 +268,7 @@ class ScreenshotTest {
     @Test fun settingsWidgetsDark() = settingsPage("Widgets", "settings_widgets_dark")
 
     @Test fun outlookConfigLight() {
-        compose.setContent { NimbusTheme(false) { app.nimbus.widget.OutlookConfig(setOf(app.nimbus.domain.Signal.Drop), UnitSystem.Metric, {}) {} } }
+        compose.setContent { NimbusTheme(false) { app.nimbus.widget.OutlookConfig(setOf(app.nimbus.domain.Signal.Drop), app.nimbus.domain.GlanceChart.Auto, UnitSystem.Metric, {}, {}) {} } }
         shoot("outlook_config_light")
     }
 
@@ -298,13 +298,13 @@ class ScreenshotTest {
     }
 
     @OptIn(ExperimentalGlanceRemoteViewsApi::class)
-    private fun widget(name: String, inner: GlanceAppWidget, w: Int, h: Int, dark: Boolean, palette: app.nimbus.domain.TempPalette = app.nimbus.domain.TempPalette.Current, daily: Boolean = false, fontScale: Float = 1f, bundle: WeatherBundle = SampleData.rainy(), system: UnitSystem = UnitSystem.Metric, iconSet: app.nimbus.domain.IconSet = app.nimbus.domain.IconSet.Soft, plain: Boolean = false) {
+    private fun widget(name: String, inner: GlanceAppWidget, w: Int, h: Int, dark: Boolean, palette: app.nimbus.domain.TempPalette = app.nimbus.domain.TempPalette.Current, daily: Boolean = false, fontScale: Float = 1f, bundle: WeatherBundle = SampleData.rainy(), system: UnitSystem = UnitSystem.Metric, iconSet: app.nimbus.domain.IconSet = app.nimbus.domain.IconSet.Soft, plain: Boolean = false, chart: app.nimbus.domain.GlanceChart = app.nimbus.domain.GlanceChart.Auto) {
         RuntimeEnvironment.setFontScale(fontScale)
         if (dark) RuntimeEnvironment.setQualifiers("+night")
         val context = ApplicationProvider.getApplicationContext<Context>()
         val model = WidgetModel(
             bundle, SampleData.NOW + 60, UnitFormatter(system),
-            TimeFormat(bundle.utcOffsetSeconds, true, Locale.UK), palette, iconSet, plain, plain && !dark,
+            TimeFormat(bundle.utcOffsetSeconds, true, Locale.UK), palette, iconSet, plain, plain && !dark, glanceChart = chart,
         )
         val views = runBlocking { Fixed(inner, model, daily).compose(context, size = DpSize(w.dp, h.dp)) }
         val density = context.resources.displayMetrics.density
@@ -398,8 +398,8 @@ class ScreenshotTest {
         )
     }
 
-    private fun outlook(name: String, w: Int, h: Int, dark: Boolean, bundle: WeatherBundle, fontScale: Float = 1f, system: UnitSystem = UnitSystem.Metric) =
-        widget("outlook_$name", OutlookWidget(), w, h, dark, bundle = bundle, fontScale = fontScale, system = system)
+    private fun outlook(name: String, w: Int, h: Int, dark: Boolean, bundle: WeatherBundle, fontScale: Float = 1f, system: UnitSystem = UnitSystem.Metric, chart: app.nimbus.domain.GlanceChart = app.nimbus.domain.GlanceChart.Auto) =
+        widget("outlook_$name", OutlookWidget(), w, h, dark, bundle = bundle, fontScale = fontScale, system = system, chart = chart)
 
     private fun wetAndWindy() = ahead(rain = true, gust = 55.0)
 
@@ -433,6 +433,17 @@ class ScreenshotTest {
     @Test fun outlookLargeRainLight() = outlook("large_rain_light", 360, 360, false, wetAndWindy())
     @Test fun outlookLargeDropDark() = outlook("large_drop_dark", 360, 360, true, ahead(rain = true, gust = 55.0, evening = 9.0))
     @Test fun outlookLargeCalmLight() = outlook("large_calm_light", 360, 360, false, ahead())
+    /** A dry day that warms up to [peak] in the afternoon. */
+    private fun warm(peak: Double): WeatherBundle = ahead().let { b ->
+        b.copy(hourly = b.hourly.mapIndexed { i, h -> h.copy(temperature = peak - (i - 6) * (i - 6) * 0.3) }, current = b.current.copy(temperature = peak - 10.8, feelsLike = peak - 11))
+    }
+    @Test fun outlookLargeHeatLight() = outlook("large_heat_light", 360, 360, false, warm(34.0))
+    @Test fun outlookLargeWarmDark() = outlook("large_warm_dark", 360, 360, true, warm(24.0))
+    @Test fun outlookLargeRainTempsDark() = outlook("large_rain_temps_dark", 360, 360, true, wetAndWindy(), chart = app.nimbus.domain.GlanceChart.Temperature)
+    @Test fun outlookLargeDryRainChart() = outlook("large_dry_rainchart_dark", 360, 360, true, ahead(), chart = app.nimbus.domain.GlanceChart.Rain)
+    @Test fun outlookLargeBigFontDark() = outlook("large_bigfont_dark", 360, 360, true, wetAndWindy(), fontScale = 1.3f)
+    @Test fun outlookLargeImperialDark() = outlook("large_imperial_dark", 360, 360, true, wetAndWindy(), system = UnitSystem.Imperial)
+    @Test fun outlookThreeMarkDark() = outlook("three_mark_dark", 264, 170, true, ahead(warning = true).let { b -> b.copy(alerts = b.alerts.map { it.copy(onset = SampleData.NOW - 7200) }) })
     @Test fun outlookMediumBigFontDark() = outlook("medium_bigfont_dark", 360, 170, true, wetAndWindy(), fontScale = 1.3f)
     @Test fun outlookSmallBigFontDark() = outlook("small_bigfont_dark", 170, 170, true, wetAndWindy(), fontScale = 1.3f)
     @Test fun outlookStripBigFontDark() = outlook("strip_bigfont_dark", 360, 80, true, wetAndWindy(), fontScale = 1.3f)

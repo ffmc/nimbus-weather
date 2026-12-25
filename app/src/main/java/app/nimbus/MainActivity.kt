@@ -178,6 +178,12 @@ class MainActivity : ComponentActivity() {
                                         WidgetUpdater.updateAll(context)
                                     }
                                 },
+                                onGlanceChart = {
+                                    scope.launch {
+                                        graph.settings.setGlanceChart(it)
+                                        WidgetUpdater.updateAll(context)
+                                    }
+                                },
                                 onHiddenSignals = {
                                     scope.launch {
                                         graph.settings.setHiddenSignals(it)
