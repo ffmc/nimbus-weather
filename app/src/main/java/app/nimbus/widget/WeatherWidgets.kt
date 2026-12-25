@@ -500,17 +500,20 @@ private fun CurrentColumn(
     val row = valueRowFor(fs)
     val temp = m.units.temp(m.temperature)
     val low = inner < 110
-    val tempH = (if (low) 40 else 52).sc(fs)
+    val tempH = (if (low) 40 else 55).sc(fs)
     val toggleRow = ((if (low) PILL_H_LOW else PILL_H) + 4).sc(fs)
-    var left = inner - 22.sc(fs) - tempH - (if (wind == true) row else 0) - (if (split) 2 * row else if (rain == true && daily == null) row else 0) - (if (daily != null) toggleRow else 0)
-    var showRain = rain == true && !split
-    if (rain == null && !split && m.today != null) {
-        if (daily != null) showRain = true else if (left >= row) { showRain = true; left -= row }
-    }
+    val hasToggle = daily != null
+    var left = inner - 22.sc(fs) - tempH - (if (wind == true) row else 0) -
+        (if (hasToggle) toggleRow else if (split) 2 * row else if (rain == true) row else 0)
+    var showRain = if (hasToggle) m.today != null else rain == true && !split
+    if (!hasToggle && rain == null && !split && m.today != null && left >= row) { showRain = true; left -= row }
     val showCond = left >= 26.sc(fs).also { if (left >= it) left -= it }
     val showHl = width >= 90 && left >= 18.sc(fs).also { if (left >= it && width >= 90) left -= it }
     var showWind = wind == true
     if (wind == null && width >= 100 && left >= row) showWind = true
+    val amountRow = 16.sc(fs)
+    val stackExtra = maxOf(0, row + amountRow - toggleRow)
+    val stacked = hasToggle && showRain && left - (if (wind == null && showWind) row else 0) >= stackExtra
     val compact = width < 118 * fs
     val tempFont = when {
         low -> 30
@@ -540,7 +543,7 @@ private fun CurrentColumn(
                 Text("${UnitFormatter.arrow(m.bundle.current.windDirection)} ${m.units.wind(m.bundle.current.windSpeed)}", style = W.style(13, W.secondary), maxLines = 1)
             }
         }
-        if (split) m.today?.let { t ->
+        if (split && !hasToggle) m.today?.let { t ->
             Row(GlanceModifier.fillMaxWidth().height(row.dp), verticalAlignment = Alignment.CenterVertically) {
                 MeasureIcon(R.drawable.ic_precip, W.precip)
                 Spacer(GlanceModifier.width(3.dp))
@@ -552,15 +555,29 @@ private fun CurrentColumn(
                 Text("${t.precipProbability}%", style = W.style(13, W.precip), maxLines = 1)
             }
         }
-        if (showRain || daily != null) Row(GlanceModifier.fillMaxWidth().height((if (daily != null) toggleRow else row).dp), verticalAlignment = Alignment.Bottom) {
+        if (showRain || hasToggle) Row(
+            GlanceModifier.fillMaxWidth().height((if (stacked) maxOf(toggleRow, row + amountRow) else if (hasToggle) toggleRow else row).dp),
+            verticalAlignment = Alignment.Bottom,
+        ) {
             if (daily != null) ViewToggle(daily, low)
             Spacer(GlanceModifier.defaultWeight())
-            if (showRain) m.today?.let { t ->
-                Row(GlanceModifier.height(row.dp), verticalAlignment = Alignment.CenterVertically) {
+            m.today?.takeIf { showRain }?.let { t ->
+                if (stacked) Column(horizontalAlignment = Alignment.Start) {
+                    Row(GlanceModifier.height(amountRow.dp), verticalAlignment = Alignment.CenterVertically) {
+                        MeasureIcon(R.drawable.ic_precip, W.precip)
+                        Spacer(GlanceModifier.width(3.dp))
+                        Text(m.units.precipCompact(t.precipSum), style = W.style(13, W.precip), maxLines = 1)
+                    }
+                    Row(GlanceModifier.height(row.dp), verticalAlignment = Alignment.CenterVertically) {
+                        MeasureIcon(R.drawable.ic_rain, W.precip)
+                        Spacer(GlanceModifier.width(3.dp))
+                        Text("${t.precipProbability}%", style = W.style(13, W.precip), maxLines = 1)
+                    }
+                } else Row(GlanceModifier.height(row.dp), verticalAlignment = Alignment.CenterVertically) {
                     MeasureIcon(R.drawable.ic_rain, W.precip)
                     Spacer(GlanceModifier.width(3.dp))
                     Text("${t.precipProbability}%", style = W.style(13, W.precip), maxLines = 1)
-                    if (!compact && (daily == null || width >= 150)) {
+                    if (!compact && (!hasToggle || width >= 150)) {
                         Spacer(GlanceModifier.width(4.dp))
                         MeasureIcon(R.drawable.ic_precip, W.precip)
                         Spacer(GlanceModifier.width(2.dp))
