@@ -379,6 +379,8 @@ class ScreenshotTest {
     @Test fun dailyLarge400Dry() = widget("widget_daily_400_dry_dark", NimbusWidget(), 360, 400, true, daily = true, bundle = dry().let { b -> b.copy(daily = b.daily.map { it.copy(precipSum = 0.0, precipProbability = 0) }) })
     private fun wetDays() = heavyRain().let { b -> b.copy(daily = b.daily.mapIndexed { i, d -> d.copy(precipSum = listOf(12.0, 3.4, 0.4, 28.0, 14.0, 0.0, 9.0)[i % 7], precipProbability = listOf(90, 60, 30, 100, 90, 5, 70)[i % 7]) }) }
     @Test fun dailyLarge400Wet() = widget("widget_daily_400_wet_light", NimbusWidget(), 374, 420, false, daily = true, plain = true, bundle = wetDays())
+    @Test fun dailyLarge290ClearWet() = widget("widget_daily_290_clear_wet_dark", NimbusWidget(), 360, 290, true, daily = true, bundle = wetDays().let { b -> b.copy(current = b.current.copy(weatherCode = 0)) })
+    @Test fun dailyLarge290PlainWet() = widget("widget_daily_290_plain_wet_dark", NimbusWidget(), 360, 290, true, daily = true, plain = true, bundle = wetDays())
     @Test fun dailyLarge290Wet() = widget("widget_daily_290_wet_dark", NimbusWidget(), 360, 290, true, daily = true, bundle = wetDays())
     @Test fun dailyLargeBigFont() = widget("widget_daily_large_bigfont_dark", NimbusWidget(), 360, 480, true, daily = true, fontScale = 1.3f)
     @Test fun dailyLarge270BigFont() = widget("widget_daily_270_bigfont_dark", NimbusWidget(), 360, 270, true, daily = true, fontScale = 1.3f)
