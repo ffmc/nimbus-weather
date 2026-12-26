@@ -27,7 +27,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import app.nimbus.domain.HomeCard
@@ -46,6 +45,7 @@ import app.nimbus.ui.theme.Nimbus
 import app.nimbus.ui.theme.WeatherPalette
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -68,10 +68,8 @@ fun DetailTile(card: HomeCard, bundle: WeatherBundle, now: Long, modifier: Modif
         })
         HomeCard.Uv -> {
             val uv = today?.uvMax?.let { max -> maxOf(max, cur.uvIndex) } ?: cur.uvIndex
-            val dayStart = today?.date ?: 0L
-            val todayHours = bundle.hourly.filter { it.time >= dayStart && it.time < dayStart + 86400 }
             Tile("UV index", "${cur.uvIndex.roundToInt()}", "${uvLabel(cur.uvIndex)} · today's peak ${uv.roundToInt()}", modifier, side = {
-                UvCurve(todayHours.map { it.uvIndex }, todayHours.indexOfLast { it.time <= now }, Modifier.size(64.dp, 32.dp))
+                UvSun(cur.uvIndex, Modifier.size(48.dp))
             }) {
                 LinearMeter(
                     (cur.uvIndex / 11).toFloat(),
@@ -84,7 +82,7 @@ fun DetailTile(card: HomeCard, bundle: WeatherBundle, now: Long, modifier: Modif
             val aqi = bundle.air?.europeanAqi
             if (aqi != null) {
                 Tile("Air quality", "$aqi", europeanAqiLabel(aqi), modifier, side = {
-                    Lungs(aqi, Modifier.size(48.dp))
+                    Leaf(aqi, Modifier.size(48.dp))
                 }) {
                     LinearMeter(
                         (aqi / 100f),
@@ -195,33 +193,24 @@ private fun Tile(
     }
 }
 
-/** A pair of lungs in the colour of the air quality index. */
+/** A leaf in the colour of the air quality index. */
 @Composable
-private fun Lungs(aqi: Int, modifier: Modifier) {
+private fun Leaf(aqi: Int, modifier: Modifier) {
     val c = Nimbus.colors
     Canvas(modifier) {
-        val w = size.width
-        val h = size.height
-        val lobe = Path().apply {
-            moveTo(w * 0.39f, h * 0.30f)
-            cubicTo(w * 0.22f, h * 0.30f, w * 0.04f, h * 0.60f, w * 0.06f, h * 0.84f)
-            cubicTo(w * 0.07f, h * 0.99f, w * 0.20f, h * 0.94f, w * 0.34f, h * 0.88f)
-            cubicTo(w * 0.43f, h * 0.84f, w * 0.43f, h * 0.76f, w * 0.43f, h * 0.66f)
-            lineTo(w * 0.43f, h * 0.36f)
-            cubicTo(w * 0.43f, h * 0.32f, w * 0.41f, h * 0.30f, w * 0.39f, h * 0.30f)
+        val u = size.minDimension / 48
+        val blade = Path().apply {
+            moveTo(8 * u, 40 * u)
+            cubicTo(4 * u, 18 * u, 18 * u, 6 * u, 42 * u, 6 * u)
+            cubicTo(43 * u, 30 * u, 32 * u, 44 * u, 12 * u, 41 * u)
             close()
         }
-        val color = WeatherPalette.aqi(aqi)
-        drawPath(lobe, color)
-        scale(-1f, 1f) { drawPath(lobe, color) }
-        val pipe = Path().apply {
-            moveTo(w * 0.5f, h * 0.06f)
-            lineTo(w * 0.5f, h * 0.44f)
-            moveTo(w * 0.36f, h * 0.58f)
-            lineTo(w * 0.5f, h * 0.44f)
-            lineTo(w * 0.64f, h * 0.58f)
+        drawPath(blade, WeatherPalette.aqi(aqi))
+        val vein = Path().apply {
+            moveTo(5 * u, 45 * u)
+            cubicTo(12 * u, 33 * u, 20 * u, 24 * u, 31 * u, 16 * u)
         }
-        drawPath(pipe, c.text, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round))
+        drawPath(vein, c.text, style = Stroke(2.5f * u, cap = StrokeCap.Round))
     }
 }
 
@@ -486,22 +475,19 @@ private fun Droplet(fraction: Float, modifier: Modifier) {
     }
 }
 
+/** A sun in the colour of the UV index; more of its rays light up as the index rises, all of them from 11. */
 @Composable
-private fun UvCurve(values: List<Double>, nowIndex: Int, modifier: Modifier) {
+private fun UvSun(uv: Double, modifier: Modifier) {
     val c = Nimbus.colors
-    if (values.size < 2) return
+    val color = WeatherPalette.uv(uv)
+    val lit = ceil(uv.roundToInt() * 8 / 11.0).toInt()
     Canvas(modifier) {
-        val max = maxOf(values.max(), 3.0)
-        fun pt(i: Int) = Offset(size.width * i / (values.size - 1), size.height * (1 - (values[i] / max).toFloat()))
-        val line = Path().apply { values.indices.forEach { i -> pt(i).let { if (i == 0) moveTo(it.x, it.y) else lineTo(it.x, it.y) } } }
-        val area = Path().apply { addPath(line); lineTo(size.width, size.height); lineTo(0f, size.height); close() }
-        val grad = Brush.verticalGradient(listOf(WeatherPalette.uv(max), WeatherPalette.uv(0.0)))
-        drawPath(area, grad, alpha = 0.35f)
-        drawPath(line, grad, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
-        if (nowIndex in values.indices) {
-            val p = pt(nowIndex)
-            drawCircle(c.surface, 4.5.dp.toPx(), p)
-            drawCircle(c.text, 2.8.dp.toPx(), p)
+        val u = size.minDimension / 48
+        drawCircle(color, 9 * u)
+        for (i in 0 until 8) {
+            rotate(i * 45f) {
+                drawLine(if (i < lit) color else c.divider, Offset(center.x, center.y - 14 * u), Offset(center.x, center.y - 20 * u), 3 * u, StrokeCap.Round)
+            }
         }
     }
 }
