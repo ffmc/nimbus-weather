@@ -40,15 +40,15 @@ A free, open-source Android weather app with Home Screen widgets and a minute-by
 
 Three resizable widgets, whose layouts adapt to their size.
 
-**Nimbus Hourly** shows the current weather and the next hours, plus a list of the coming days when large.
+**Nimbus Hourly** shows the current weather and the next hours, plus a list of the coming days with rain and wind when large.
 
-**Nimbus Daily** shows the current weather and the coming days: a line of highs, a line of lows, and the chance and amount of rain on one row.
+**Nimbus Daily** shows the current weather and the coming days: a line of highs, a line of lows, and the chance of rain. Taller sizes add wind, humidity, air quality, sunrise, sunset and bars for the amount of rain.
 
 Widgets refresh every 30 minutes by default (30 min, 1 hour or 2 hours in Settings), and tapping one opens the app.
 
 **Nimbus Glance** says what is coming in the next 12 hours in one or two lines, and its background colour shows which kind: red for severe official warnings, amber for gusts from 50 km/h, blue for rain, orange for 32° or more, violet for a drop of 6° within 3 hours, and neutral when nothing is coming. It goes from 2x1 to 4x4, where it adds a chart: rain and wind when either is coming, temperature otherwise, or always the one you pick. You choose the alerts and the chart when you add it, and can change them later in Settings > Widgets.
 
-Widgets show your current location (the last one the app saw), or your first saved city if location is off.
+Widgets show your current location (the last one the app saw), or your first saved city if location is off. You can pick a saved city for them instead in Settings > Widgets.
 
 <p>
   <img src="docs/screenshots/widget_small_dark.png" width="150" alt="Small widget">
@@ -100,7 +100,7 @@ Nimbus has no account, analytics or ads. Forecasts and city searches go to [Open
 
 - There is no radar map.
 - Alerts exist only for the US and MeteoAlarm countries. MeteoAlarm warnings are matched to a place by region name, so a nearby region's warning can be missed or included.
-- Widgets use the last location from when the app was opened and do not request background location. They always show that place, not a chosen city.
+- Widgets use the last location from when the app was opened and do not request background location. A city chosen in Settings > Widgets applies to all of them.
 - Tested through unit tests and rendered screenshots; the on-device behaviour (permission flow, widget refresh, notifications) has had limited testing.
 
 ## Build from source

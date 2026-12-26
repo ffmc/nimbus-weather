@@ -372,6 +372,16 @@ class ScreenshotTest {
     @Test fun widgetMediumLight() = widget("widget_medium_light", NimbusWidget(), 360, 170, false)
     @Test fun widgetMediumDailyDark() = widget("widget_medium_daily_dark", NimbusWidget(), 360, 170, true, daily = true)
     @Test fun dailyLargeDark() = widget("widget_daily_large_dark", NimbusWidget(), 360, 360, true, daily = true)
+    @Test fun dailyLarge220() = widget("widget_daily_220_dark", NimbusWidget(), 360, 220, true, daily = true)
+    @Test fun dailyLarge270() = widget("widget_daily_270_dark", NimbusWidget(), 360, 270, true, daily = true)
+    @Test fun dailyLarge310() = widget("widget_daily_310_light", NimbusWidget(), 360, 310, false, daily = true, plain = true)
+    @Test fun dailyLarge400() = widget("widget_daily_400_dark", NimbusWidget(), 360, 400, true, daily = true)
+    @Test fun dailyLarge400Dry() = widget("widget_daily_400_dry_dark", NimbusWidget(), 360, 400, true, daily = true, bundle = dry().let { b -> b.copy(daily = b.daily.map { it.copy(precipSum = 0.0, precipProbability = 0) }) })
+    private fun wetDays() = heavyRain().let { b -> b.copy(daily = b.daily.mapIndexed { i, d -> d.copy(precipSum = listOf(12.0, 3.4, 0.4, 28.0, 14.0, 0.0, 9.0)[i % 7], precipProbability = listOf(90, 60, 30, 100, 90, 5, 70)[i % 7]) }) }
+    @Test fun dailyLarge400Wet() = widget("widget_daily_400_wet_light", NimbusWidget(), 374, 420, false, daily = true, plain = true, bundle = wetDays())
+    @Test fun dailyLarge290Wet() = widget("widget_daily_290_wet_dark", NimbusWidget(), 360, 290, true, daily = true, bundle = wetDays())
+    @Test fun dailyLargeBigFont() = widget("widget_daily_large_bigfont_dark", NimbusWidget(), 360, 480, true, daily = true, fontScale = 1.3f)
+    @Test fun dailyLarge270BigFont() = widget("widget_daily_270_bigfont_dark", NimbusWidget(), 360, 270, true, daily = true, fontScale = 1.3f)
     @Test fun dailySmallDark() = widget("widget_daily_small_dark", NimbusWidget(), 170, 170, true, daily = true)
     @Test fun dailyTallDark() = widget("widget_daily_tall_dark", NimbusWidget(), 170, 380, true, daily = true)
     @Test fun dailyBigFontDark() = widget("widget_daily_bigfont_dark", NimbusWidget(), 360, 170, true, daily = true, fontScale = 1.3f)
@@ -387,6 +397,9 @@ class ScreenshotTest {
     @Test fun widgetMediumDark() = widget("widget_medium_dark", NimbusWidget(), 360, 170, true)
     @Test fun widgetWideTallDark() = widget("widget_wide_tall_dark", NimbusWidget(), 360, 250, true)
     @Test fun widgetLargeLight() = widget("widget_large_light", NimbusWidget(), 360, 380, false)
+    @Test fun widgetLargeBigFontDark() = widget("widget_large_bigfont_dark", NimbusWidget(), 360, 480, true, fontScale = 1.3f)
+    @Test fun widgetLargeImperialDark() = widget("widget_large_imperial_dark", NimbusWidget(), 360, 480, true, system = UnitSystem.Imperial)
+    @Test fun widgetLargeNarrowDark() = widget("widget_large_narrow_dark", NimbusWidget(), 290, 380, true)
     @Test fun widgetLargeDark() = widget("widget_large_dark", NimbusWidget(), 360, 380, true)
 
     /** Overcast morning with rain, gusts, heat, a drop or a warning ahead, as asked. */

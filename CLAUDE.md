@@ -21,6 +21,9 @@ Built in a Claude Code cloud session on 2026-12-20 for Fran. Package `app.nimbus
 
 ## Widget layout rules
 - Priority in the left column, most important first: place and temperature (condition icon to its right, as tall as the digits and level with them), feels like, high and low, wind (without a chart beside it, rain chance and amount come right after temperature). Feels like is drawn just below the temperature. Drop from the end when space runs out; shrink temperature and row heights before dropping rows.
+- Day rows below the hourly chart show rain chance, amount and wind, in that order; when width runs out wind goes first, then amount. The high/low bar takes what is left.
+- Nimbus Daily's chart starts tomorrow; today is in the block beside or above it. As height grows, that block adds wind right below high and low, then rain, humidity, air quality, sunrise and sunset (with room for one row only, rain). At about 385 dp high the chart moves below a three-column grid of these plus UV.
+- The day chart gets rain bars (day totals, 20 mm full scale) when it is tall enough and a day shown has rain.
 - There is no hourly/daily toggle: they are separate widgets.
 - High and low are shown with the thermometer icons, coloured by temperature, not as "H"/"L" text. The condition name is not written out.
 - A thin line separates the temperature chart from the rain below it.

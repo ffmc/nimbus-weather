@@ -13,6 +13,7 @@ fun lineYs(lines: List<List<Double>>, top: Float, bottom: Float, minRange: Doubl
 /** Fixed linear rain scale, so equal bar heights always mean equal amounts. */
 object RainScale {
     const val HOUR_MAX = 8.0
+    const val DAY_MAX = 20.0
     fun fraction(mm: Double, max: Double): Float = (mm / max).coerceIn(0.0, 1.0).toFloat()
     /** Bar height in the unit of [area]; the minimum only keeps a trace visible, so light amounts still differ. */
     fun barHeight(mm: Double, max: Double, area: Float, unit: Float): Float = maxOf(2 * unit, fraction(mm, max) * area)
