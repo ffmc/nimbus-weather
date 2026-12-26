@@ -60,12 +60,11 @@ import app.nimbus.domain.HomeCard
 import app.nimbus.domain.Notable
 import app.nimbus.domain.Summary
 import app.nimbus.domain.WeatherBundle
-import app.nimbus.ui.components.AlertChip
 import app.nimbus.ui.components.AlertsSheet
 import app.nimbus.ui.components.DailyCard
 import app.nimbus.ui.components.DetailSheet
 import app.nimbus.ui.components.DetailTile
-import app.nimbus.ui.components.HiddenChip
+import app.nimbus.ui.components.PillChip
 import app.nimbus.ui.components.HourlyCard
 import app.nimbus.ui.components.LocalFormats
 import app.nimbus.ui.components.NextHourCard
@@ -179,24 +178,14 @@ fun WeatherPage(
                     )
                 }
             }
-            val shownAlerts = bundle.alerts.filter { it.id !in dismissedAlerts }
-            if (shownAlerts.isNotEmpty()) {
+            if (bundle.alerts.isNotEmpty()) {
                 item(key = "alerts", span = { GridItemSpan(maxLineSpan) }) {
-                    AlertChip(
-                        shownAlerts.first(), shownAlerts.size - 1, time, now,
-                        onClick = { showAlerts = true },
-                        onDismiss = { onDismissAlerts(shownAlerts.map { it.id }) },
-                        modifier = Modifier.padding(horizontal = 4.dp),
-                    )
-                }
-            } else if (bundle.alerts.isNotEmpty()) {
-                item(key = "alerts-hidden", span = { GridItemSpan(maxLineSpan) }) {
                     Box(Modifier.padding(horizontal = 4.dp)) {
-                        HiddenChip(
+                        PillChip(
                             rememberVectorPainter(Icons.Filled.Warning),
                             if (bundle.alerts.size == 1) "Warning" else "${bundle.alerts.size} warnings",
                             WeatherPalette.severity(bundle.alerts.first().severity),
-                            onClick = { onRestoreAlerts(bundle.alerts.map { it.id }) },
+                            onClick = { showAlerts = true },
                         )
                     }
                 }
@@ -208,7 +197,7 @@ fun WeatherPage(
                 if (card == HomeCard.NextHour && nextHourKey in dismissedAlerts) {
                     item(key = "nexthour-hidden", span = { GridItemSpan(maxLineSpan) }) {
                         Box(Modifier.padding(horizontal = 4.dp)) {
-                            HiddenChip(
+                            PillChip(
                                 painterResource(R.drawable.ic_rain), Summary.nextHourShort(bundle, now), c.precip,
                                 onClick = { onRestoreAlerts(listOf(nextHourKey)) },
                             )

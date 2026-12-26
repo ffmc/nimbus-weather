@@ -7,7 +7,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -59,7 +59,7 @@ class HideAndSettingsTest {
     @Test fun shortNextHourLabel() =
         assertEquals("Rain in 15 min", Summary.nextHourShort(SampleData.rainy(), SampleData.NOW))
 
-    @Test fun closedWarningAndNextHourCardCanBeBroughtBack() {
+    private fun page() {
         compose.setContent {
             var dismissed by remember { mutableStateOf(emptySet<String>()) }
             NimbusTheme(true) {
@@ -73,12 +73,18 @@ class HideAndSettingsTest {
                 }
             }
         }
-        compose.onAllNodesWithContentDescription("Dismiss").onFirst().performClick()
+    }
+
+    @Test fun warningPillOpensAlerts() {
+        page()
         compose.onNodeWithText("Yellow rain warning", substring = true).assertDoesNotExist()
         compose.onNodeWithText("Warning").performClick()
-        compose.onNodeWithText("Yellow rain warning", substring = true).assertExists()
+        compose.onAllNodesWithText("Yellow rain warning", substring = true).onFirst().assertExists()
+    }
 
-        compose.onAllNodesWithContentDescription("Dismiss")[1].performClick()
+    @Test fun closedNextHourCardCanBeBroughtBack() {
+        page()
+        compose.onNodeWithContentDescription("Dismiss").performClick()
         compose.onNodeWithText("Next hour", ignoreCase = true).assertDoesNotExist()
         compose.onNodeWithText("Rain in 15 min").performClick()
         compose.onNodeWithText("Next hour", ignoreCase = true).assertExists()
