@@ -467,7 +467,7 @@ private fun Cell(height: Int, content: @Composable () -> Unit) {
 
 @Composable
 private fun MeasureIcon(res: Int, color: androidx.glance.unit.ColorProvider, size: Int = 16) {
-    Image(ImageProvider(res), contentDescription = null, colorFilter = ColorFilter.tint(color), modifier = GlanceModifier.size(size.dp))
+    Image(ImageProvider(res), contentDescription = if (res == R.drawable.ic_feels) "Feels like" else null, colorFilter = ColorFilter.tint(color), modifier = GlanceModifier.size(size.dp))
 }
 
 /** Every icon in the left column is centred in a slot of one width, so icons and texts line up. */
@@ -491,7 +491,7 @@ private fun rainAmount(m: WidgetModel, mm: Double) = shortAmount(m, mm) + if (m.
 /** Everything the widgets can say about today, by icon. */
 private fun todayMetrics(m: WidgetModel, width: Int, fs: Float): Map<Int, TodayMetric> = buildList {
     fun temperature(t: Double) = provider(WeatherPalette.temperature(t, m.palette).toArgb())
-    m.feelsLike?.let { add(TodayMetric(R.drawable.ic_temp, temperature(it), "Feels ${m.units.temp(it)}")) }
+    m.feelsLike?.let { add(TodayMetric(R.drawable.ic_feels, temperature(it), m.units.temp(it))) }
     m.today?.let { add(TodayMetric(R.drawable.ic_high, temperature(it.tempMax), m.units.temp(it.tempMax), R.drawable.ic_low, temperature(it.tempMin), m.units.temp(it.tempMin))) }
     add(TodayMetric(R.drawable.ic_wind, W.secondary, windText(m)))
     m.today?.let { add(TodayMetric(R.drawable.ic_rain, W.precip, "${it.precipProbability}%", R.drawable.ic_precip, text2 = rainAmount(m, it.precipSum))) }
@@ -541,7 +541,7 @@ private fun TodayMetrics(m: WidgetModel, height: Int, width: Int, minRow: Int) {
     // A long list needs more air than two or three lines.
     val room = maxOf(minOf(3, height / minRow), height / (minRow + 2.sc(fs)))
     // In a small widget today's rain comes before the wind.
-    val short = listOf(R.drawable.ic_high, R.drawable.ic_low, R.drawable.ic_rain, R.drawable.ic_temp).filter { i -> lines.any { it.icon == i } }.take(room)
+    val short = listOf(R.drawable.ic_high, R.drawable.ic_low, R.drawable.ic_rain, R.drawable.ic_feels).filter { i -> lines.any { it.icon == i } }.take(room)
     var shown = if (room <= 3) lines.filter { it.icon in short }.take(room) else lines.take(room)
     if (shown.lastOrNull()?.let { it.icon == R.drawable.ic_sunrise && it.icon2 == 0 } == true) shown = shown.dropLast(1)
     if (shown.isEmpty()) return
@@ -572,7 +572,7 @@ private fun CompleteTop(m: WidgetModel, height: Int, width: Int) {
         TempLine(m, m.units.temp(m.temperature), size.font, width, size.temp.sc(fs))
         Spacer(GlanceModifier.defaultWeight())
         Row(GlanceModifier.fillMaxWidth()) {
-            Cells(left, all[R.drawable.ic_temp], all[R.drawable.ic_high], all[R.drawable.ic_wind])
+            Cells(left, all[R.drawable.ic_feels], all[R.drawable.ic_high], all[R.drawable.ic_wind])
             Cells(middle, all[R.drawable.ic_rain], all[R.drawable.ic_humidity], all[R.drawable.ic_leaf])
             Cells(
                 width - left - middle,
