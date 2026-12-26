@@ -35,6 +35,12 @@ Built in a Claude Code cloud session on 2026-12-20 for Fran. Package `app.nimbus
 ```
 Needs JDK 17+ and the Android SDK (platform 35, build-tools 35). Create `local.properties` with `sdk.dir=...` (it is git-ignored).
 
+## Keeping context small
+- Screenshots: view only the ones affected by the change, at most 2-3 per iteration. To compare more variants, combine them into one contact sheet.
+- Reads: grep first, then read only the needed line ranges. Never `cat` whole source files or several files at once; don't re-read unchanged code.
+- Edits: use Edit for small changes, not inline scripts that repeat the surrounding code.
+- Command output: filter Gradle and test output to errors and the result.
+
 ## Build quirks from the cloud container
 - `settings.gradle.kts` lists Google's Maven Central mirror first (`maven-central.storage-download.googleapis.com`) because Maven Central redirects to a host the container blocks. On a normal machine you can use plain `mavenCentral()`.
 - `app/build.gradle.kts` sets `robolectric.dependency.repo.url` to the same mirror for the same reason; remove it locally if you like.
