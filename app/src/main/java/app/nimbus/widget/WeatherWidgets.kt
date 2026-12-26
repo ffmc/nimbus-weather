@@ -432,12 +432,11 @@ private fun PlaceLine(m: WidgetModel, height: Int = hourRowFor(LocalFs.current))
 }
 
 private const val DAY_ROW = 30
-private const val DAY_POP = 36
-private const val DAY_AMOUNT = 38
-private const val DAY_WIND = 36
-private const val DAY_MIN = 36
-private const val DAY_MAX = 34
-private const val DAY_BAR = 44
+private const val DAY_ICON = 15
+private const val DAY_GAP = 8
+private const val DAY_MIN = 28
+private const val DAY_MAX = 28
+private const val DAY_BAR = 34
 private const val DAY_LANE = 48
 private const val DAY_LANE_GAP = 10
 private const val DAY_TOP_GAP = 12
@@ -482,7 +481,7 @@ private class TodayMetric(
     val icon2: Int = 0, val color2: androidx.glance.unit.ColorProvider = color, val text2: String = "",
 )
 
-private fun textWidth(text: String, fs: Float) = Paint().apply { textSize = 13 * fs }.measureText(text)
+private fun textWidth(text: String, fs: Float, size: Int = 13) = Paint().apply { textSize = size * fs }.measureText(text)
 
 private fun windText(m: WidgetModel) = "${UnitFormatter.arrow(m.bundle.current.windDirection)} ${m.units.wind(m.bundle.current.windSpeed)}"
 
@@ -523,21 +522,21 @@ private fun MetricLine(x: TodayMetric, height: Int, first: Int) {
 
 /** Splits a line of two metrics that is too wide, so nothing is cut off. */
 private fun TodayMetric.fitted(width: Int, first: Int, fs: Float): List<TodayMetric> =
-    if (icon2 == 0 || textWidth(text, fs) <= first && ICON_SLOT + 3 + first + 19 + textWidth(text2, fs) + 3 <= width) listOf(this)
+    if (icon2 == 0 || ICON_SLOT + 3 + first + 19 + textWidth(text2, fs) + 3 <= width) listOf(this)
     else listOf(TodayMetric(icon, color, text), TodayMetric(icon2, color2, text2))
 
-private const val PAIR = 37
+/** Between the first text of a pair and the second icon. */
+private const val PAIR_GAP = 6
 
-/** Today's metrics below the temperature, evenly spaced and as many as fit in [height]. */
+/** Today's metrics below the temperature, as many as fit in [height], evenly spaced down to the level of the chart's last row. */
 @Composable
 private fun TodayMetrics(m: WidgetModel, height: Int, width: Int, minRow: Int) {
     val fs = LocalFs.current
     val all = todayMetrics(m, width, fs)
-    val pairs = all.values.filter { it.icon2 != 0 }
-    val widest = pairs.maxOfOrNull { textWidth(it.text, fs) } ?: 0f
-    // The second icon moves left to fit the widest line, but never onto the first text.
-    val first = maxOf(minOf(PAIR.sc(fs), (width - ICON_SLOT - 25 - (pairs.maxOfOrNull { textWidth(it.text2, fs) } ?: 0f)).toInt()), widest.toInt() + 6)
-    val lines = all.values.flatMap { it.fitted(width, first, fs) }
+    // The low and the rain amount share a column; only a wider text, such as 100% or a clock time, pushes its own line out.
+    val column = maxOf(textWidth("88%", fs), all[R.drawable.ic_high]?.let { textWidth(it.text, fs) } ?: 0f)
+    fun first(x: TodayMetric) = maxOf(column, textWidth(x.text, fs)).toInt() + PAIR_GAP
+    val lines = all.values.flatMap { it.fitted(width, first(it), fs) }
     // A long list needs more air than two or three lines.
     val room = maxOf(minOf(3, height / minRow), height / (minRow + 2.sc(fs)))
     // In a small widget today's rain comes before the wind.
@@ -545,8 +544,13 @@ private fun TodayMetrics(m: WidgetModel, height: Int, width: Int, minRow: Int) {
     var shown = if (room <= 3) lines.filter { it.icon in short }.take(room) else lines.take(room)
     if (shown.lastOrNull()?.let { it.icon == R.drawable.ic_sunrise && it.icon2 == 0 } == true) shown = shown.dropLast(1)
     if (shown.isEmpty()) return
-    val row = (height / shown.size).coerceAtMost(30.sc(fs))
-    Column(GlanceModifier.fillMaxWidth()) { shown.forEach { MetricLine(it, row, first) } }
+    val valueRow = valueRowFor(fs)
+    val row = ((height - valueRow / 2f) / (shown.size - 0.5f)).toInt()
+    val last = height - row * (shown.size - 1)
+    Column(GlanceModifier.fillMaxWidth()) {
+        shown.dropLast(1).forEach { MetricLine(it, row, first(it)) }
+        Box(GlanceModifier.height(last.dp), contentAlignment = Alignment.BottomStart) { shown.last().let { MetricLine(it, minOf(valueRow, last), first(it)) } }
+    }
 }
 
 /** The top of the tallest Nimbus Daily: place and temperature, then today's metrics in three columns. */
@@ -563,7 +567,7 @@ private fun CompleteTop(m: WidgetModel, height: Int, width: Int) {
     @Composable
     fun Cells(width: Int, vararg cells: TodayMetric?) = Column(GlanceModifier.width(width.dp)) {
         cells.forEach { x ->
-            val first = x?.let { textWidth(it.text, fs).toInt() + 10 } ?: 0
+            val first = x?.let { textWidth(it.text, fs).toInt() + PAIR_GAP } ?: 0
             if (x == null) Spacer(GlanceModifier.height(row.dp)) else MetricLine(x.fitted(width, first, fs).first(), row, first)
         }
     }
@@ -755,15 +759,23 @@ private fun DayChart(m: WidgetModel, modifier: GlanceModifier, height: Int, widt
     )
 }
 
-/** Millimetres without decimals from 1 up; inches without the leading zero. */
+/** Inches go without the leading zero. */
 private fun shortAmount(m: WidgetModel, mm: Double) = when {
     mm <= 0 -> "0"
     m.units.system == UnitSystem.Imperial -> amount(m, mm).replace("0.", ".")
-    mm >= 0.95 -> mm.roundToInt().toString()
     else -> amount(m, mm)
 }
 
 internal val REFRESH_KEY = longPreferencesKey("refreshed")
+
+@Composable
+private fun DayMetric(icon: Int, iconColor: androidx.glance.unit.ColorProvider, text: String, color: androidx.glance.unit.ColorProvider, width: Int) {
+    Row(GlanceModifier.width(width.dp), verticalAlignment = Alignment.CenterVertically) {
+        MeasureIcon(icon, iconColor, DAY_ICON - 3)
+        Spacer(GlanceModifier.width(3.dp))
+        Text(text, style = W.style(12, color), maxLines = 1)
+    }
+}
 
 @Composable
 private fun DayRows(m: WidgetModel, count: Int, wide: Boolean, width: Int, rowH: Int) {
@@ -775,11 +787,13 @@ private fun DayRows(m: WidgetModel, count: Int, wide: Boolean, width: Int, rowH:
     val iconSize = (rowH - 6).coerceIn(24, if (wide) 36 else 32)
     val dateWidth = if (wide) 62.sc(fs) else 56
     // Rain chance, then amount, then wind, as far as they fit beside the shortest bar.
-    var room = if (wide) width - dateWidth - (iconSize + 6) - DAY_MIN - DAY_MAX - DAY_BAR else 0
-    fun take(w: Int) = (room >= w).also { room = if (it) room - w else 0 }
-    val showPop = take(DAY_POP.sc(fs))
-    val showAmount = take(DAY_AMOUNT.sc(fs))
-    val showWind = take(DAY_WIND.sc(fs))
+    val chances = days.map { "${it.precipProbability}%" }
+    val rain = days.mapIndexed { i, d -> chances[i] + if (shortAmount(m, d.precipSum) == "0") "" else " · ${rainAmount(m, d.precipSum)}" }
+    val winds = days.map { "${m.units.windValue(it.windMax)}" }
+    fun column(texts: List<String>) = DAY_ICON + (texts.maxOfOrNull { textWidth(it, fs, 12) } ?: 0f).toInt() + 2 + DAY_GAP
+    val room = if (wide) width - dateWidth - (iconSize + 6) - DAY_MIN - DAY_MAX - DAY_BAR else 0
+    val rainTexts = listOf(rain, chances).firstOrNull { column(it) <= room }
+    val showWind = rainTexts != null && column(rainTexts) + column(winds) <= room
     val lo = days.minOfOrNull { it.tempMin } ?: 0.0
     val hi = days.maxOfOrNull { it.tempMax } ?: 0.0
     // Glance caps a Column at 10 children, so the day rows get their own.
@@ -797,22 +811,11 @@ private fun DayRows(m: WidgetModel, count: Int, wide: Boolean, width: Int, rowH:
                     Image(icon(d.condition, true, 108, m.iconSet), contentDescription = d.condition.label, modifier = GlanceModifier.size(iconSize.dp))
                 }
                 if (wide) {
-                    if (showPop) Text(
-                        if (d.precipProbability >= 20) "${d.precipProbability}%" else "",
-                        style = W.style(12, W.precip).copy(textAlign = TextAlign.Center),
-                        modifier = GlanceModifier.width(DAY_POP.sc(fs).dp),
-                    )
-                    if (showAmount) Text(
-                        if (shortAmount(m, d.precipSum) == "0") "" else rainAmount(m, d.precipSum),
-                        style = W.style(12, W.precip).copy(textAlign = TextAlign.Center),
-                        maxLines = 1,
-                        modifier = GlanceModifier.width(DAY_AMOUNT.sc(fs).dp),
-                    )
-                    if (showWind) Row(GlanceModifier.width(DAY_WIND.sc(fs).dp), verticalAlignment = Alignment.CenterVertically) {
-                        MeasureIcon(R.drawable.ic_wind, W.tertiary, 12)
-                        Spacer(GlanceModifier.width(2.dp))
-                        Text("${m.units.windValue(d.windMax)}", style = W.style(12, W.secondary), maxLines = 1)
+                    if (rainTexts != null) {
+                        val color = if (d.precipProbability >= 20) W.precip else W.tertiary
+                        DayMetric(R.drawable.ic_rain, color, rainTexts[i], color, column(rainTexts))
                     }
+                    if (showWind) DayMetric(R.drawable.ic_wind, W.tertiary, winds[i], W.secondary, column(winds))
                     Text(
                         m.units.temp(d.tempMin),
                         style = W.style(14, W.secondary).copy(textAlign = TextAlign.End),

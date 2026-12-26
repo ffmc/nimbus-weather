@@ -26,6 +26,8 @@ Built in a Claude Code cloud session on 2026-12-20 for Fran. Package `app.nimbus
 - Nimbus Hourly and Daily share the same current-conditions block (`CurrentColumn`, `TodayMetrics`). Every metric has its own icon, never two values behind one. Icons line up in columns, rows are evenly spaced, and no text is cut off (a pair that does not fit is split).
 - The day chart gets rain bars (day totals, 20 mm full scale) when it is tall enough and a day shown has rain.
 - Rain amounts are written above their bars, never on them. No "mod"/"heavy" guide lines or words on the widgets. Bars use the app's rain colour and shape (`precip` in `Theme.kt`), with a lighter tint only on a clear blue sky.
+- The last row on the left is always level with the last row of the chart on the right (`TodayMetrics` spaces its rows down to it).
+- Rain amounts keep their decimals. Day rows: every row has the umbrella with chance · amount split by a dot, then the wind icon and speed, in fixed columns; low values are greyed, not hidden.
 - There is no hourly/daily toggle: they are separate widgets.
 - High and low are shown with the thermometer icons, coloured by temperature, not as "H"/"L" text. The condition name is not written out.
 - A thin line separates the temperature chart from the rain below it.
