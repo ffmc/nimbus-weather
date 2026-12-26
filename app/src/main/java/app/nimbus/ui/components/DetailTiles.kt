@@ -83,7 +83,7 @@ fun DetailTile(card: HomeCard, bundle: WeatherBundle, now: Long, modifier: Modif
         HomeCard.AirQuality -> {
             val aqi = bundle.air?.europeanAqi
             if (aqi != null) {
-                Tile("Air quality", "$aqi", "${europeanAqiLabel(aqi)} · European AQI", modifier, side = {
+                Tile("Air quality", "$aqi", europeanAqiLabel(aqi), modifier, side = {
                     Lungs(aqi, Modifier.size(48.dp))
                 }) {
                     LinearMeter(

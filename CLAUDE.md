@@ -20,9 +20,9 @@ Built in a Claude Code cloud session on 2026-12-20 for Fran. Package `app.nimbus
 - Data: Open-Meteo, no API key. No other secrets anywhere.
 
 ## Widget layout rules
-- Priority in the left column, most important first: place and temperature, condition, feels like, wind (without a chart beside it, rain chance and amount come right after temperature). Feels like is drawn just below the temperature. Drop from the end when space runs out; shrink temperature and row heights before dropping rows.
+- Priority in the left column, most important first: place and temperature (condition icon to its right, as tall as the digits and level with them), feels like, high and low, wind (without a chart beside it, rain chance and amount come right after temperature). Feels like is drawn just below the temperature. Drop from the end when space runs out; shrink temperature and row heights before dropping rows.
 - There is no hourly/daily toggle: they are separate widgets.
-- Nimbus Hourly and Daily show no H/L text in the left column.
+- High and low are shown with the thermometer icons, coloured by temperature, not as "H"/"L" text. The condition name is not written out.
 - A thin line separates the temperature chart from the rain below it.
 - No metric goes between the left column and the hourly/daily chart on the right. That space stays empty.
 
@@ -46,11 +46,11 @@ Needs JDK 17+ and the Android SDK (platform 35, build-tools 35). Create `local.p
 - Public on GitHub (ffmc/nimbus-weather). `Nimbus.apk` in the repo root is the latest release build; `docs/screenshots/` is the curated gallery used by the README (app/screenshots is generated and git-ignored).
 
 ## Known limitations
-- Widgets use the last location from when the app was opened; they do not request background location.
+- Unless a saved city is chosen in Settings > Widgets, widgets use the last location from when the app was opened; they do not request background location.
 - MeteoAlarm warnings are matched to a place by region/area name, so nearby-region warnings can be missed or included. Alerts exist only for the US and MeteoAlarm countries.
 - Weather icons for "night" variants are simple (moon crescent + cloud); no radar map (not requested).
 
 ## Ideas for next steps
 - Test on a phone; tune widget sizes for the user's launcher.
-- Per-widget city choice (a Glance configuration activity); currently widgets always show current/last location.
+- Per-widget city choice (a Glance configuration activity); currently one choice in Settings > Widgets applies to all widgets.
 - A radar map layer; widget tap to open the specific city.

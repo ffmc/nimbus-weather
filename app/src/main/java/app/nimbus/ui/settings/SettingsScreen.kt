@@ -67,6 +67,7 @@ import app.nimbus.data.ThemeMode
 import app.nimbus.domain.GlanceChart
 import app.nimbus.domain.HomeCard
 import app.nimbus.domain.Outlook
+import app.nimbus.domain.Place
 import app.nimbus.domain.Signal
 import app.nimbus.domain.TempPalette
 import app.nimbus.domain.UnitFormatter
@@ -103,6 +104,8 @@ fun SettingsScreen(
     onDarkStyle: (DarkStyle) -> Unit = {},
     onHiddenSignals: (Set<Signal>) -> Unit = {},
     onGlanceChart: (GlanceChart) -> Unit = {},
+    savedPlaces: List<Place> = emptyList(),
+    onWidgetPlace: (String?) -> Unit = {},
 ) {
     val c = Nimbus.colors
     var page by rememberSaveable { mutableStateOf<Page?>(null) }
@@ -247,15 +250,32 @@ fun SettingsScreen(
                     }
                     }
                     Page.Widgets -> {
+                    Group("City") {
+                        val chosen = savedPlaces.find { it.id == settings.widgetPlaceId }
+                        (listOf(null) + savedPlaces).forEach { place ->
+                            val selected = place == chosen
+                            Row(
+                                Modifier.fillMaxWidth().clickable { onWidgetPlace(place?.id) }.padding(vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(place?.name ?: "Current location", style = MaterialTheme.typography.bodyMedium, color = if (selected) c.text else c.textSecondary)
+                                    val detail = if (place == null) "Your first saved city if location is off" else listOfNotNull(place.region, place.country).joinToString(", ")
+                                    if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodySmall, color = c.textTertiary)
+                                }
+                                SelectMark(selected)
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "Applies to all Nimbus widgets. Add cities in the app's city list.",
+                            style = MaterialTheme.typography.bodySmall, color = c.textSecondary,
+                        )
+                    }
                     Group("Refresh") {
                         Text("Refresh every", style = MaterialTheme.typography.bodyMedium, color = c.text)
                         Spacer(Modifier.height(8.dp))
                         Segmented(listOf("30 min" to 30, "1 hour" to 60, "2 hours" to 120), settings.refreshMinutes, onRefresh)
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            "Widgets show your current location, or your first saved city if location is off.",
-                            style = MaterialTheme.typography.bodySmall, color = c.textSecondary,
-                        )
                     }
                     GlanceOptions(settings.hiddenSignals, settings.glanceChart, settings.units, onHiddenSignals, onGlanceChart)
                     }

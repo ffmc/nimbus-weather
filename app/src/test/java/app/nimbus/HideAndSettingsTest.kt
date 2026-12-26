@@ -13,8 +13,11 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.core.app.ApplicationProvider
 import app.nimbus.data.Settings
+import app.nimbus.data.SettingsStore
 import app.nimbus.domain.GlanceChart
+import app.nimbus.domain.Place
 import app.nimbus.domain.Signal
 import app.nimbus.domain.Summary
 import app.nimbus.domain.UnitFormatter
@@ -26,6 +29,7 @@ import app.nimbus.ui.preview.SampleData
 import app.nimbus.ui.settings.SettingsScreen
 import app.nimbus.ui.theme.NimbusTheme
 import app.nimbus.widget.OutlookConfig
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -78,6 +82,33 @@ class HideAndSettingsTest {
         compose.onNodeWithText("Next hour", ignoreCase = true).assertDoesNotExist()
         compose.onNodeWithText("Rain in 15 min").performClick()
         compose.onNodeWithText("Next hour", ignoreCase = true).assertExists()
+    }
+
+    @Test fun widgetCityFallsBackToLocationWhenDeleted() = runBlocking {
+        val store = SettingsStore(ApplicationProvider.getApplicationContext())
+        val porto = Place("porto", "Porto", latitude = 41.15, longitude = -8.61)
+        store.addPlace(porto)
+        assertEquals(null, store.chosenWidgetPlace())
+        store.setWidgetPlace(porto.id)
+        assertEquals(porto, store.chosenWidgetPlace())
+        store.removePlace(porto.id)
+        assertEquals(null, store.chosenWidgetPlace())
+    }
+
+    @Test fun widgetCityCanBeChosen() {
+        val porto = Place("porto", "Porto", latitude = 41.15, longitude = -8.61)
+        var saved: String? = null
+        compose.setContent {
+            var s by remember { mutableStateOf(Settings()) }
+            NimbusTheme(true) {
+                SettingsScreen(s, {}, {}, {}, {}, {}, { _, _ -> }, {}, {}, savedPlaces = listOf(porto), onWidgetPlace = { s = s.copy(widgetPlaceId = it); saved = it })
+            }
+        }
+        compose.onNodeWithText("Widgets").performClick()
+        compose.onNodeWithText("Porto").performClick()
+        assertEquals("porto", saved)
+        compose.onNodeWithText("Current location").performClick()
+        assertEquals(null, saved)
     }
 
     @Test fun settingsPagesOpenAndGoBack() {

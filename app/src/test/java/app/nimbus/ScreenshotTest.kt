@@ -266,7 +266,10 @@ class ScreenshotTest {
     @Test fun settingsHomeScreenDark() = settingsPage("Home screen", "settings_home_dark")
     @Test fun settingsForecastDark() = settingsPage("Forecast model", "settings_forecast_dark")
 
-    @Test fun settingsWidgetsDark() = settingsPage("Widgets", "settings_widgets_dark")
+    @Test fun settingsWidgetsDark() = settingsPage(
+        "Widgets", "settings_widgets_dark", app.nimbus.data.Settings(widgetPlaceId = "porto"),
+        listOf(app.nimbus.domain.Place("porto", "Porto", "Porto", country = "Portugal", latitude = 41.15, longitude = -8.61)),
+    )
 
     @Test fun outlookConfigLight() {
         compose.setContent { NimbusTheme(false) { app.nimbus.widget.OutlookConfig(setOf(app.nimbus.domain.Signal.Drop), app.nimbus.domain.GlanceChart.Auto, UnitSystem.Metric, {}, {}) {} } }
@@ -278,10 +281,10 @@ class ScreenshotTest {
         app.nimbus.data.Settings(weatherBackground = false, widgetWeatherBackground = false, darkStyle = app.nimbus.data.DarkStyle.Grey),
     )
 
-    private fun settingsPage(row: String, name: String, settings: app.nimbus.data.Settings = app.nimbus.data.Settings()) {
+    private fun settingsPage(row: String, name: String, settings: app.nimbus.data.Settings = app.nimbus.data.Settings(), places: List<app.nimbus.domain.Place> = emptyList()) {
         compose.setContent {
             NimbusTheme(true, grey = settings.darkStyle == app.nimbus.data.DarkStyle.Grey) {
-                app.nimbus.ui.settings.SettingsScreen(settings, {}, {}, {}, {}, {}, { _, _ -> }, {}, {})
+                app.nimbus.ui.settings.SettingsScreen(settings, {}, {}, {}, {}, {}, { _, _ -> }, {}, {}, savedPlaces = places)
             }
         }
         compose.onNodeWithText(row).performClick()

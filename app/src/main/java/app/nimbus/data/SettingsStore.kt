@@ -42,6 +42,8 @@ data class Settings(
     val dismissedAlerts: Set<String> = emptySet(),
     val hiddenSignals: Set<Signal> = emptySet(),
     val glanceChart: GlanceChart = GlanceChart.Auto,
+    /** The saved city widgets show; null for the current location. */
+    val widgetPlaceId: String? = null,
 )
 
 private val Context.dataStore by preferencesDataStore(name = "nimbus")
@@ -66,6 +68,7 @@ class SettingsStore(private val context: Context) {
         val dismissedAlerts = stringSetPreferencesKey("dismissed_alerts")
         val hiddenSignals = stringSetPreferencesKey("hidden_signals")
         val glanceChart = stringPreferencesKey("glance_chart")
+        val widgetPlace = stringPreferencesKey("widget_place")
         val places = stringPreferencesKey("saved_places")
         val lastLocation = stringPreferencesKey("last_location")
         val notifiedAlerts = stringSetPreferencesKey("notified_alerts")
@@ -89,6 +92,7 @@ class SettingsStore(private val context: Context) {
             dismissedAlerts = p[Keys.dismissedAlerts].orEmpty(),
             hiddenSignals = Signal.alerts.filter { it.name in p[Keys.hiddenSignals].orEmpty() }.toSet(),
             glanceChart = p[Keys.glanceChart]?.let { runCatching { GlanceChart.valueOf(it) }.getOrNull() } ?: GlanceChart.Auto,
+            widgetPlaceId = p[Keys.widgetPlace],
         )
     }
 
@@ -117,6 +121,8 @@ class SettingsStore(private val context: Context) {
     suspend fun setHiddenSignals(signals: Set<Signal>) = store.edit { it[Keys.hiddenSignals] = signals.map { s -> s.name }.toSet() }
 
     suspend fun setGlanceChart(chart: GlanceChart) = store.edit { it[Keys.glanceChart] = chart.name }
+
+    suspend fun setWidgetPlace(id: String?) = store.edit { if (id == null) it.remove(Keys.widgetPlace) else it[Keys.widgetPlace] = id }
 
     suspend fun dismissAlerts(ids: Collection<String>) = store.edit { p ->
         p[Keys.dismissedAlerts] = (p[Keys.dismissedAlerts].orEmpty() + ids).toList().takeLast(100).toSet()
@@ -149,6 +155,9 @@ class SettingsStore(private val context: Context) {
     val lastLocation: Flow<Place?> = store.data.map { p ->
         p[Keys.lastLocation]?.let { runCatching { AppJson.decodeFromString(Place.serializer(), it) }.getOrNull() }
     }
+
+    /** The city chosen for widgets, or null when they follow the location or the city was deleted. */
+    suspend fun chosenWidgetPlace(): Place? = current().widgetPlaceId?.let { id -> savedPlaces.first().find { it.id == id } }
 
     suspend fun setLastLocation(place: Place) =
         store.edit { it[Keys.lastLocation] = AppJson.encodeToString(Place.serializer(), place) }

@@ -405,6 +405,7 @@ private fun sheetData(card: HomeCard, bundle: WeatherBundle, now: Long, u: UnitF
                 "Air quality", "$aqi \u00b7 ${europeanAqiLabel(aqi)}",
                 series.map { it.time }, series.map { it.europeanAqi.toDouble() }, false, { WeatherPalette.aqi(it.roundToInt()) }, { "${it.roundToInt()}" },
                 listOfNotNull(
+                    "European AQI" to "$aqi",
                     air.usAqi?.let { "US AQI" to "$it" },
                     n24.maxByOrNull { it.europeanAqi }?.let { "Worst next 24h" to "${it.europeanAqi} (${europeanAqiLabel(it.europeanAqi)}) at ${time.clock(it.time)}" },
                     n24.minByOrNull { it.europeanAqi }?.let { "Best next 24h" to "${it.europeanAqi} (${europeanAqiLabel(it.europeanAqi)}) at ${time.clock(it.time)}" },

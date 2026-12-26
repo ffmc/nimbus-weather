@@ -178,6 +178,13 @@ class MainActivity : ComponentActivity() {
                                         WidgetUpdater.updateAll(context)
                                     }
                                 },
+                                savedPlaces = saved,
+                                onWidgetPlace = {
+                                    scope.launch {
+                                        graph.settings.setWidgetPlace(it)
+                                        WidgetUpdater.updateAll(context)
+                                    }
+                                },
                                 onGlanceChart = {
                                     scope.launch {
                                         graph.settings.setGlanceChart(it)

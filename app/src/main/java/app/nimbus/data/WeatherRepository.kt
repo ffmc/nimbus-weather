@@ -95,10 +95,10 @@ class WeatherRepository(
         kotlin.math.abs(place.latitude - p.latitude) < 0.02 && kotlin.math.abs(place.longitude - p.longitude) < 0.02
 
     /**
-     * The place widgets show: the device location when available, otherwise the last
-     * known location, otherwise the first saved city.
+     * The device location when available, otherwise the last known location, otherwise the
+     * first saved city. Widgets show it unless a city is chosen for them.
      */
-    suspend fun widgetPlace(): Place? {
+    suspend fun locationPlace(): Place? {
         location.currentPlace()?.let {
             settings.setLastLocation(it)
             return it

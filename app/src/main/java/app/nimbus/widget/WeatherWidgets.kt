@@ -16,10 +16,12 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.text.format.DateFormat
+import android.util.TypedValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
@@ -122,7 +124,7 @@ object WidgetData {
     /** [fetch] false returns what is cached, however old, without waiting on the network. */
     suspend fun load(context: Context, fetch: Boolean = true): WidgetModel? {
         val g = context.graph
-        val place = g.settings.lastLocation.first() ?: g.settings.savedPlaces.first().firstOrNull() ?: return null
+        val place = g.settings.chosenWidgetPlace() ?: g.settings.lastLocation.first() ?: g.settings.savedPlaces.first().firstOrNull() ?: return null
         val now = System.currentTimeMillis() / 1000
         val cached = g.repository.cached(place)
         val bundle = if (fetch && (cached == null || now - cached.fetchedAt > 60 * 60)) {
@@ -185,6 +187,17 @@ private fun painter(set: IconSet) =
 
 private fun icon(condition: Condition, isDay: Boolean, px: Int, set: IconSet = IconSet.Soft): ImageProvider =
     ImageProvider(painter(set).bitmap(px, condition, isDay))
+
+/** The icon without its empty margins, so its drawing can be sized to match text. */
+private fun croppedIcon(condition: Condition, isDay: Boolean, set: IconSet): Bitmap {
+    val px = 192
+    val bmp = painter(set).bitmap(px, condition, isDay)
+    val pixels = IntArray(px * px).also { bmp.getPixels(it, 0, px, 0, 0, px, px) }
+    val drawn = pixels.indices.filter { pixels[it] ushr 24 > 24 }
+    val x = drawn.minOf { it % px }
+    val y = drawn.first() / px
+    return Bitmap.createBitmap(bmp, x, y, drawn.maxOf { it % px } - x + 1, drawn.last() / px - y + 1)
+}
 
 /** Temperature range bar as a bitmap: Glance cannot draw gradients itself. */
 private fun rangeBar(min: Double, max: Double, lo: Double, hi: Double, palette: TempPalette): ImageProvider {
@@ -328,7 +341,8 @@ private fun lineChart(
     t.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
 
     val low = lines.size > 1
-    val top = 1 * k + iconSize + (if (low) 26 else 17) * k
+    // Room for the number above the highest point, clear of the icons.
+    val top = minOf(1 * k + iconSize + (if (low) 26 else (heightDp - 42).coerceIn(22, 26)) * k, h - 4 * k)
     val ys = lineYs(lines, top, maxOf(h - (if (low) 26 else if (axis) 9 else 5) * k, top), minRange)
     lines.indices.forEach { li ->
         val y = ys[li]
@@ -486,18 +500,62 @@ private fun DetailLine(res: Int, color: androidx.glance.unit.ColorProvider, text
     }
 }
 
+/** The temperature with the condition icon beside it, as tall as the digits and level with them. Both shrink to fit [width]. */
+@Composable
+private fun TempLine(m: WidgetModel, temp: String, font: Int, width: Int) {
+    val display = LocalContext.current.resources.displayMetrics
+    val art = croppedIcon(m.condition, m.isDay, m.iconSet)
+    // Measured at 100 px, so everything below is a share of the font size.
+    val paint = Paint().apply { textSize = 100f }
+    val digits = Rect().also { paint.getTextBounds("0", 0, 1, it) }
+    val metrics = paint.fontMetrics
+    val iconWidth = digits.height() * art.width / art.height
+    // Android scales large text less than small text, so the font scale alone would be wrong here.
+    fun unit(sp: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp.toFloat(), display) / display.density / 100
+    val fitted = (font downTo 12).firstOrNull { (paint.measureText(temp) + TEMP_GAP + iconWidth) * unit(it) <= width } ?: 12
+    val unit = unit(fitted)
+    Row {
+        Text(temp, style = W.style(fitted), maxLines = 1)
+        Spacer(GlanceModifier.width((TEMP_GAP * unit).dp))
+        Column {
+            Spacer(GlanceModifier.height(((digits.top - metrics.top) * unit).dp))
+            Image(ImageProvider(art), contentDescription = m.condition.label, modifier = GlanceModifier.size((iconWidth * unit).dp, (digits.height() * unit).dp))
+        }
+    }
+}
+
+private const val TEMP_GAP = 14
+
+/** The day's high and low, each behind its icon in the colour of that temperature. */
+@Composable
+private fun HighLowLine(m: WidgetModel, today: DayPoint, height: Int, width: Int) {
+    val fs = LocalFs.current
+    val high = m.units.temp(today.tempMax)
+    val low = m.units.temp(today.tempMin)
+    val font = (13 downTo 10).firstOrNull { 2 * 17 + 6 + Paint().apply { textSize = it * fs }.measureText(high + low) <= width } ?: 10
+    Row(GlanceModifier.height(height.dp), verticalAlignment = Alignment.CenterVertically) {
+        MeasureIcon(R.drawable.ic_high, provider(WeatherPalette.temperature(today.tempMax, m.palette).toArgb()))
+        Spacer(GlanceModifier.width(1.dp))
+        Text(high, style = W.style(font), maxLines = 1)
+        Spacer(GlanceModifier.width(6.dp))
+        MeasureIcon(R.drawable.ic_low, provider(WeatherPalette.temperature(today.tempMin, m.palette).toArgb()))
+        Spacer(GlanceModifier.width(1.dp))
+        Text(low, style = W.style(font), maxLines = 1)
+    }
+}
+
 /** Row heights and temperature size of the left block, roomiest first. */
-private enum class LeftSize(val place: Int, val temp: Int, val font: Int, val feels: Int, val cond: Int, val row: Int) {
+private enum class LeftSize(val place: Int, val temp: Int, val font: Int, val feels: Int, val highLow: Int, val row: Int) {
     Full(22, 55, 46, 18, 34, 20),
     Snug(20, 46, 38, 18, 30, 18),
     Low(20, 38, 32, 18, 26, 17),
     Tiny(18, 32, 26, 16, 22, 16);
 
-    val height = place + temp + feels + cond
+    val height = place + temp + feels + highLow
 }
 
 /**
- * The left block: place, temperature, feels like, condition, then wind and rain at the bottom.
+ * The left block: place, temperature with the condition icon, feels like, high and low, then wind and rain at the bottom.
  * The rows shrink step by step before any is dropped. [rain] adds the day's chance and amount, which then come
  * before the rest; without it the chart beside this block shows them.
  */
@@ -515,26 +573,17 @@ private fun CurrentColumn(m: WidgetModel, modifier: GlanceModifier, inner: Int, 
 
     val rainLines = (left / row).coerceIn(0, wanted)
     left -= rainLines * row
-    val showCond = take(size.cond.sc(fs))
+    val showHighLow = take(size.highLow.sc(fs))
     val showFeels = take(size.feels.sc(fs), m.feelsLike != null)
     val showWind = take(row, wind && width >= 100)
-    val condFont = if (width < 118 * fs) 12 else 13
-    // The icon gives way to a long condition name.
-    val condIcon = (width - 5 - Paint().apply { textSize = condFont * fs }.measureText(m.condition.label).toInt()).coerceIn(ICON_SLOT, maxOf(size.cond - 2, ICON_SLOT))
     val longest = if (temp.length >= 4) (if (width < 100) 30 else 36) else if (width < 100) 36 else if (width <= LEFT_WIDTH) 42 else 46
     Column(modifier) {
         PlaceLine(m, size.place.sc(fs))
-        Text(temp, style = W.style(minOf(size.font, longest)), maxLines = 1)
+        TempLine(m, temp, minOf(size.font, longest), width)
         // Glance caps a Column at 10 children, so these rows get their own.
         Column {
             if (showFeels) Text("Feels ${m.units.temp(m.feelsLike!!)}", style = W.style(if (size == LeftSize.Tiny) 12 else 13, W.secondary), maxLines = 1)
-            if (showCond) {
-                Row(GlanceModifier.fillMaxWidth().height(size.cond.sc(fs).dp), verticalAlignment = Alignment.CenterVertically) {
-                    Image(icon(m.condition, m.isDay, 96, m.iconSet), contentDescription = null, modifier = GlanceModifier.size(condIcon.dp))
-                    Spacer(GlanceModifier.width(3.dp))
-                    Text(m.condition.label, style = W.style(condFont), maxLines = 1)
-                }
-            }
+            if (showHighLow) m.today?.let { HighLowLine(m, it, size.highLow.sc(fs), width) }
         }
         Spacer(GlanceModifier.defaultWeight())
         if (showWind) {

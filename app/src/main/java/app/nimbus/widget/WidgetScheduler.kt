@@ -80,8 +80,11 @@ class WidgetRedrawWorker(context: Context, params: WorkerParameters) : Coroutine
 class WidgetRefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val g = applicationContext.graph
-        val place = g.repository.widgetPlace() ?: return Result.success()
+        val chosen = g.settings.chosenWidgetPlace()
+        val place = g.repository.locationPlace() ?: chosen ?: return Result.success()
         val bundle = try {
+            if (chosen != null && chosen.id != place.id) g.repository.weather(chosen, force = true)
+            // Warnings are always for the location, whatever city the widgets show.
             g.repository.weather(place, force = true)
         } catch (e: Exception) {
             return if (runAttemptCount < 3) Result.retry() else Result.failure()
