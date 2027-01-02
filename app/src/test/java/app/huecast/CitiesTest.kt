@@ -5,17 +5,17 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.huecast.domain.Place
 import app.huecast.domain.TimeFormat
-import app.huecast.ui.components.AlertsSheet
+import app.huecast.ui.components.WarningsCard
 import app.huecast.ui.locations.ReorderableSaved
 import app.huecast.ui.preview.SampleData
 import app.huecast.ui.theme.DarkHuecast
 import app.huecast.ui.theme.HuecastTheme
-import app.huecast.domain.warningTimelines
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -42,9 +42,9 @@ class CitiesTest {
         val bundle = SampleData.rainy()
         compose.setContent {
             val time = TimeFormat(bundle.utcOffsetSeconds, true)
-            val timelines = warningTimelines(bundle.alerts, SampleData.NOW)
-            HuecastTheme(true) { AlertsSheet(timelines, timelines.first().hazard, time, SampleData.NOW, {}) }
+            HuecastTheme(true) { WarningsCard(bundle.alerts, SampleData.NOW, time, hidden = false, onHidden = {}) }
         }
+        listOf("Today: rain, moderate", "Rain, moderate, ").forEach { compose.onNodeWithContentDescription(it, substring = true).performClick() }
         val layouts = mutableListOf<TextLayoutResult>()
         compose.onNodeWithText("Moderate", useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
         assertEquals(DarkHuecast.text, layouts.single().layoutInput.style.color)

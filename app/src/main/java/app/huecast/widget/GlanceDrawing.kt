@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.toArgb
 import app.huecast.R
 import app.huecast.domain.OutlookHour
 import app.huecast.domain.OutlookLine
+import app.huecast.domain.Hazard
 import app.huecast.domain.Signal
 import app.huecast.domain.ColorSet
 import app.huecast.ui.components.BlockPainter
@@ -91,12 +92,12 @@ internal class GlanceDrawing(
     /** The days of a quiet week, or the next 12 hours, with their names below. */
     private fun row(line: OutlookLine, x: Float, y: Float, width: Float, room: Float, named: Boolean, most: Int = 7) {
         val week = m.outlook.week
-        // Strong wind that the sentence is not about has its arrows below the blocks, which get lower to make room.
+        // Strong wind that the sentence is not about has its arrows below the blocks, which get lower to make room. On the lowest sizes they share it.
         val gusty = m.outlook.hours.indices.filter { m.outlook.hours[it].let { h -> windStep(h.wind, h.gust) >= STRONG } }
-        fun arrows(windy: Boolean) = if (windy && room >= row * 2) row else 0f
+        fun arrows(windy: Boolean) = if (!windy) 0f else if (room >= row * 2) row else room / 2
         if (week.isEmpty()) {
             if (m.outlook.hours.isEmpty()) return
-            val arrows = arrows(gusty.isNotEmpty() && line.signal != Signal.Gusts && line.signal != Signal.Warning)
+            val arrows = arrows(gusty.isNotEmpty() && line.signal != Signal.Gusts && !(line.signal == Signal.Warning && line.hazard == Hazard.Wind))
             val height = room - arrows
             val each = column(width)
             if (line.signal in TEMPERATURES) steps(x, y, width, height)
@@ -110,7 +111,7 @@ internal class GlanceDrawing(
                 val from = x + gusty.first() * (each + GAP)
                 val to = x + gusty.last() * (each + GAP) + each
                 val wide = windWidth(step)
-                wind(step, it.direction, ((from + to - wide) / 2).coerceIn(x, x + width - wide), y + height + GAP / 2, wide, row)
+                wind(step, it.direction, ((from + to - wide) / 2).coerceIn(x, x + width - wide), y + height + GAP / 2, wide, minOf(row, arrows))
             }
             if (named) times(x, y + room + GAP + axis * .65f, width)
             return
@@ -130,7 +131,7 @@ internal class GlanceDrawing(
                 icon(R.drawable.ic_hazard_snow, left + each / 2, y + height / 2 - row / 2, snowflake, c.on(back))
                 chance(cell.chance, left, y + height / 2, each, row, back)
             } else if (cell.wet) chance(cell.chance, left, y, each, height, back)
-            if (arrows > 0 && cell.step >= STRONG) minOf(each, windWidth(cell.step)).let { wind(cell.step, cell.direction, left + (each - it) / 2, y + height + GAP / 2, it, row) }
+            if (arrows > 0 && cell.step >= STRONG) minOf(each, windWidth(cell.step)).let { wind(cell.step, cell.direction, left + (each - it) / 2, y + height + GAP / 2, it, minOf(row, arrows)) }
             if (named) label(day.name, left + each / 2, y + room + GAP + axis * .65f, axis, if (i == 0) c.ink else c.secondary, align = Paint.Align.CENTER)
         }
     }

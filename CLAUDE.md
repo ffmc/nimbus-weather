@@ -12,7 +12,7 @@ Built in a Claude Code cloud session on 2026-12-20 for Fran. Package `app.huecas
 - Delivery: APK built in the cloud container and sent to the user to sideload.
 
 ## Architecture
-- `domain/` models (`WeatherBundle`, `Place`...), WMO code -> `Condition`, units, `MoonPhase`, `Summary` (natural-language sentences), `WarningDays` (home signs), `WarningTimeline` (the warnings sheet) and `WarningText` (their wording, also for notifications), `Ahead` (steps and notes on what changes next), `ForecastDays` (days from 06:00 to 06:00, with their hours and numbers), `TempStrip`, `Changelog` (What's new), `TimeFormat`.
+- `domain/` models (`WeatherBundle`, `Place`...), WMO code -> `Condition`, units, `MoonPhase`, `Summary` (natural-language sentences), `WarningDays` (the days and bars of the warnings card, and when it stays hidden), `WarningTimeline` (the steps of one warning) and `WarningText` (their wording, also for notifications), `Ahead` (steps and notes on what changes next), `ForecastDays` (days from 06:00 to 06:00, with their hours and numbers), `TempStrip`, `Changelog` (What's new), `TimeFormat`.
 - `data/` `OpenMeteoApi` (forecast, air quality, geocoding), `AlertsApi` (NWS for US, MeteoAlarm for Europe), `SettingsStore` (DataStore: settings, saved cities, last location), `LocationProvider` (fused location + Geocoder), `WeatherRepository` (file cache, 15 min freshness), `Updates` (in-app update: reads `update.json` on main once a day, downloads `Huecast.apk` and opens Android's installer). Installed apps offer whatever is on main, so always push `Huecast.apk` and `update.json` together, from `release.py`.
 - `ui/` Compose: `home/` (pager of places; `WeatherPage`), `locations/` (search, drag reorder, swipe delete), `settings/` (with How to read Huecast and What's new), `components/`, `theme/`, `preview/SampleData` (deterministic data for tests).
 - `ui/components/Blocks.kt` has `BlockPainter`: weather blocks, wind arrows and the temperature chart, drawn with android.graphics for the app and both widgets. `MeasureCharts.kt` has one chart per measure, `DetailSheet.kt` the pages behind the cards.
@@ -64,7 +64,7 @@ Needs JDK 17+ and the Android SDK (platform 35, build-tools 35). Create `local.p
 - Keep the adaptive icon in `res/mipmap-anydpi-v26/` (aapt fails if moved to `mipmap-anydpi`).
 
 ## Status
-- Done and verified: compiles (debug + release/R8), 324 tests pass, lint has no errors, screenshots reviewed for all screens and widgets in light and dark.
+- Done and verified: compiles (debug + release/R8), 322 tests pass, lint has no errors, screenshots reviewed for all screens and widgets in light and dark.
 - The user tries each build on their phone. Automated checks only cover unit tests and rendered screenshots, so location permission, widget refresh, notifications and drag-to-reorder have had limited testing.
 - Public on GitHub (ffmc/huecast-weather). `Huecast.apk` in the repo root is the latest release build; `docs/screenshots/` is the gallery used by the README, rendered by `GalleryTest` and `ScreenshotTest` and exported by `docs/screenshots/refresh.sh` (app/screenshots is generated and git-ignored).
 

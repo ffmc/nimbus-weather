@@ -1,6 +1,7 @@
 package app.huecast
 
 import app.huecast.domain.Hazard
+import app.huecast.domain.LevelPeriod
 import app.huecast.domain.Severity
 import app.huecast.domain.Severity.Extreme
 import app.huecast.domain.Severity.Moderate
@@ -9,9 +10,7 @@ import app.huecast.domain.TimeFormat
 import app.huecast.domain.WeatherAlert
 import app.huecast.domain.sameAsText
 import app.huecast.domain.stepTime
-import app.huecast.domain.timelineSpoken
 import app.huecast.domain.warningTimelines
-import app.huecast.domain.worstText
 import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -40,8 +39,7 @@ class WarningTimelineTest {
             listOf("Thu 03:00 Moderate", "Thu 09:00 Rises to severe", "Fri 06:00 Back to moderate", "Fri 18:00 Ends"),
             coast.steps.map { "${stepTime(it, now, time)} ${it.change}" },
         )
-        assertEquals("Severe Thu 09:00 – Fri 06:00", worstText(coast.worst, now, time))
-        assertEquals("Coast, severe, Thursday 09:00 to Friday 06:00", timelineSpoken(coast, now, time))
+        assertEquals(LevelPeriod(Severe, thu(9), thu(30)), coast.worst)
         assertEquals("Same as Thu 03:00", sameAsText(coast.steps[2].sameAs!!, now, time))
         assertEquals(porto.toSet(), coast.steps.flatMap { it.alerts }.toSet())
     }
@@ -57,11 +55,7 @@ class WarningTimelineTest {
         assertEquals(listOf("Now Severe", "Thu 12:00 Ends"), steps(*alerts, seen = thu(8)))
     }
 
-    @Test fun noEnd() {
-        assertEquals(listOf("Thu 09:00 Severe", "No end time given"), steps(alert(Severe, 9, null)))
-        assertEquals("Severe from Thu 09:00", worstText(one(alert(Severe, 9, null)).worst, now, time))
-        assertEquals("Severe now, no end time given", worstText(one(alert(Severe, null, null)).worst, now, time))
-    }
+    @Test fun noEnd() = assertEquals(listOf("Thu 09:00 Severe", "No end time given"), steps(alert(Severe, 9, null)))
 
     @Test fun aWarningThatReturnsStaysInOneTimeline() = assertEquals(
         listOf("Thu 00:00 Moderate", "Thu 03:00 Ends", "Fri 09:00 Severe", "Fri 12:00 Ends"),
@@ -71,7 +65,7 @@ class WarningTimelineTest {
     @Test fun anotherHazardDoesNotCutATimeline() {
         val timelines = warningTimelines(listOf(alert(Moderate, 0, 9, "Rain"), alert(Severe, 9, 30)), now)
         assertEquals(listOf(Hazard.Coast, Hazard.Rain), timelines.map { it.hazard })
-        assertEquals("Severe Thu 09:00 – Fri 06:00", worstText(timelines[0].worst, now, time))
+        assertEquals(LevelPeriod(Severe, thu(9), thu(30)), timelines[0].worst)
     }
 
     @Test fun equallySeriousHazardsAreInTimeOrder() =
@@ -79,9 +73,9 @@ class WarningTimelineTest {
 
     @Test fun theWorstPeriodIsTheCurrentOrNextOne() {
         val alerts = arrayOf(alert(Severe, 0, 3), alert(Severe, 24, 27))
-        assertEquals("Severe Thu 00:00 – 03:00", worstText(one(*alerts).worst, now, time))
-        assertEquals("Severe until Thu 03:00", worstText(one(*alerts, seen = thu(1)).worst, thu(1), time))
-        assertEquals("Severe Fri 00:00 – 03:00", worstText(one(*alerts, seen = thu(5)).worst, thu(5), time))
+        assertEquals(LevelPeriod(Severe, thu(0), thu(3)), one(*alerts).worst)
+        assertEquals(LevelPeriod(Severe, null, thu(3)), one(*alerts, seen = thu(1)).worst)
+        assertEquals(LevelPeriod(Severe, thu(24), thu(27)), one(*alerts, seen = thu(5)).worst)
     }
 
     @Test fun datesFromAWeekAhead() = assertEquals(

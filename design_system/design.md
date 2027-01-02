@@ -178,13 +178,13 @@ components:
     states: [default, pressed, disabled]
     tokens: { background: "{colors.textPrimary}", text: "{colors.surface}", icon: "{colors.textPrimary}", radius: "{radius.full}", type: "{typography.label}", hit: "{size.hit}" }
   sign:
-    variants: [warning, more, restore]
+    variants: [restore]
     states: [default, pressed]
-    tokens: { background: "{colors.surface}", border: "{colors.border}", text: "{colors.textPrimary}", mark: "{colors.onSun}", restoreMark: "{colors.surface}", radius: "{radius.sm}", type: "{typography.label}", icon: "{size.icon.sm}", hit: "{size.hit}" }
-  warningsSheet:
+    tokens: { background: "{colors.surface}", border: "{colors.border}", text: "{colors.textPrimary}", mark: "{colors.surface}", radius: "{radius.sm}", type: "{typography.label}", icon: "{size.icon.sm}", hit: "{size.hit}" }
+  warningsCard:
     variants: [default]
-    states: [closed, open]
-    tokens: { extends: "{components.sheet}", day: "{typography.titleLg}", date: "{typography.body}", hazard: "{typography.heading}", level: "{typography.body}", worstLevel: "{typography.label}", detail: "{typography.body}", source: "{typography.small}", divider: "{colors.border}", hit: "{size.hit}" }
+    states: [hidden, open, dayOpen]
+    tokens: { extends: "{components.card}", title: "{typography.heading}", day: "{typography.small}", daySelected: "{typography.smallStrong}", dayBackground: "{colors.surfaceRaised}", bar: "{size.mark}", mark: "{colors.onSun}", hazard: "{typography.heading}", text: "{typography.body}", source: "{typography.small}", hit: "{size.hit}" }
   searchField:
     variants: [default]
     states: [empty, typing, searching]
@@ -279,9 +279,9 @@ Inter is the only face in the app. It is a deliberate choice to keep: its figure
 - `hero`: the current temperature. It may shrink to fit.
 - `display`: the main value in a detail sheet.
 - `value`: the value on a tile.
-- `titleLg`: temperatures in the city list and the days in the warnings sheet.
+- `titleLg`: temperatures in the city list.
 - `title`: screen titles.
-- `heading`: city names, the summary sentence and hazards in the warnings sheet.
+- `heading`: city names, the summary sentence and hazards in the warnings card.
 - `bodyLg`: text fields.
 - `body`: rows and running text, at most 60 to 75 characters per line.
 - `label`: controls, and values written on temperature charts.
@@ -362,17 +362,15 @@ The radius tells you what kind of thing it is. `full` means a control you can ta
 
 **Button.** `primary` is filled with the text colour; one per screen at most. `icon` has no background and always has a spoken name.
 
-**Sign.** A card-coloured label with small coloured squares inside it that hold an icon. `warning` names a day or a range of days, then has one square for each hazard in it, in the colour of its most serious level, with the icon always dark. `more` stands for the days that are not shown, such as "+4 days", and has no square. `restore` brings back a closed card, with its square first, in `rain`.
-- Signs share one row under the current conditions and start a second row only when the first is full.
-- One `warning` sign per day, in date order. Consecutive days with the same hazards at the same most serious levels share one sign, such as "Thu – Fri". Three signs at most, then `more`, which counts days and not signs. `restore` is always last. Days are "Today", "Tomorrow", then the short weekday; from a week ahead, the date.
-- Expired warnings and green "nothing expected" entries are not shown. The most serious hazard comes first, then the one that starts first.
-- Signs show no hazard names, so every hazard has its own icon. Screen readers hear the hazards and their levels.
-- Tapping a sign opens the warnings sheet at its most serious hazard.
-- A sign can be tapped but uses the `sm` radius, because it looks like a sign and not a button. This is the one exception to "Shapes".
+**Sign.** A card-coloured label with a small coloured square that holds an icon. `restore` brings back a closed card, in a row below the warnings, in `rain`. It can be tapped but uses the `sm` radius, because it looks like a sign and not a button. This is the one exception to "Shapes".
 
-**Warnings sheet.** Titled "Warnings", with one row per hazard for all days, separated by dividers. The most serious comes first, then the one that starts first. A row has the hazard's square, its name and its worst period, such as "Severe Thu 09:00 – Fri 06:00". Tapping it opens or closes its timeline, and several can be open.
-- Tapping a sign opens the sheet at that sign's most serious hazard, with its timeline open. The other rows start closed.
-- Periods that are over are not shown. Where levels overlap, the most serious one is shown.
+**Warnings card.** Under the current conditions, only while there are warnings. Titled "Warnings", with an arrow that hides or shows them.
+- **Days.** Seven equal columns from today: "Today", then the short weekday; from a week ahead, the date. There are more when a warning starts later, and they scroll sideways when they do not fit. Days run from midnight to midnight.
+- **Bars.** One row per hazard, the most serious first, then the one that starts first. A bar is as long as the warning lasts and has the colour of each level, with the hazard's icon, always dark, on the longest part of the most serious level. A short warning is still as wide as its icon. One without an end time fills the day it starts.
+- **A day.** Touching a day opens its warnings below the bars, and touching it again closes them. Days without warnings cannot be touched. Each warning has its square, its name and when its most serious level holds that day: "Severe, 09:00 to Fri 06:00", "until 06:00", "all day". Touching it opens its timeline, and several can be open.
+- **Hidden.** One line: the title and one square for each hazard in the colour of its most serious level. It stays hidden for that place until there is a new hazard, a more serious level or a later warning.
+- Expired warnings and green "nothing expected" entries are not shown. Where levels overlap, the most serious one is shown.
+- Bars show no hazard names, so every hazard has its own icon. Screen readers hear the hazards and their levels for each day.
 - Official text is never shortened or reworded. A step shows the description, and "Full text" opens the official name, the headline when it adds something, and the advice. Text that repeats an earlier step says "Same as Thu 03:00".
 
 **Timeline.** What happens in one warning, from top to bottom. Each step has its time on the left, a dot, and what changes: "Moderate", "Rises to severe", "Back to moderate", "Ends".
@@ -483,7 +481,7 @@ These rules apply to every chart, in the app and on widgets.
 **Huecast Glance.** One message at a time: the temperature, one sentence, and one row of blocks that shows the same. Less is more: a larger widget shows the same things larger, and spare room stays empty instead of getting more.
 - **Sentence.** The most important thing in the next 12 hours: "Rain at 12:00", "Strong gusts from 14:00". When nothing is coming, when the next rain comes: "Dry until Sunday", "Chance of rain" below the 50% that counts as coming, "No rain this week". No sign, no numbers beside it. Where only a time or a temperature fits ("12:00"), it has its sign: the umbrella, the gusts' arrows, the warning's hazard in its colour or the thermometer.
 - **Row.** With something coming, 12 blocks, one for each hour from now, in its colour while it lasts and in `board.quiet` otherwise, with the hours below. Otherwise up to seven days as weather blocks, with their names below. The chance of rain is in its block where it fits. An hour's block is usually too narrow, and then the highest chance of that rain is once at the end of the sentence's line, in `inkSecondary`. Today counts only the hours left.
-- **Wind.** Strong wind that the sentence is not about has its arrows below the blocks: each day's below its block, and the strongest of the next 12 hours once, below the hours it lasts. The blocks get lower to make room, and without room the arrows leave.
+- **Wind.** Strong wind that the sentence is not about has its arrows below the blocks: each day's below its block, and the strongest of the next 12 hours once, below the hours it lasts. The blocks get lower to make room, and on the lowest sizes the two share the height, so strong wind never leaves. An official warning has the arrows too, unless it is for wind.
 - **Colours.** Days and rain as in the weather block. Hours of snow are `board.snow`, as no clouds are shown beside them. Strong gusts in the wind ramp from Strong up. Official warnings in the colour of their level (`levels.high` for severe, `levels.veryHigh` for extreme). Heat and a drop show the temperature of each hour.
 - **Steps.** The height of an hour's temperature block follows the temperature, as neighbouring temperatures have nearly the same colour. The scale runs from the lowest to the highest hour and never covers less than 8°, so a day that hardly changes looks level.
 - **Order.** Severe and extreme warnings, then gusts from 70 km/h, rain, gusts from 50 km/h, 32° or more, and, without heat, a drop of 6° within 3 hours. Only the first is shown; the app has the rest. A warning that started more than an hour ago goes last, and then has its sign beside the temperature. Each can be switched off.

@@ -101,10 +101,11 @@ class HideAndSettingsTest {
         }
     }
 
-    @Test fun warningSignOpensAlerts() {
+    @Test fun warningOpensItsOfficialText() {
         page()
         compose.onNodeWithText("Yellow rain warning", substring = true).assertDoesNotExist()
         compose.onNodeWithContentDescription("Today: rain, moderate").performClick()
+        compose.onNodeWithContentDescription("Rain, moderate, ", substring = true).performSemanticsAction(SemanticsActions.OnClick)
         compose.onNodeWithText("Full text").performSemanticsAction(SemanticsActions.OnClick)
         compose.onAllNodesWithText("Yellow rain warning", substring = true).onFirst().assertExists()
     }

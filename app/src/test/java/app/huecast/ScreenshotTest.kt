@@ -246,31 +246,34 @@ class ScreenshotTest {
         },
     )
 
-    private fun warningsSheet(name: String, dark: Boolean, open: Boolean, fontScale: Float = 1f, alerts: List<app.huecast.domain.WeatherAlert> = warnings()) {
-        val time = app.huecast.domain.TimeFormat(0, true)
+    /** The warnings card with a day open, and one of its hazards. */
+    private fun warningsCard(name: String, dark: Boolean, day: String? = null, hazard: String? = null, hidden: Boolean = false, fontScale: Float = 1f, alerts: List<app.huecast.domain.WeatherAlert> = warnings()) {
         compose.setContent {
             val density = androidx.compose.ui.platform.LocalDensity.current.density
             HuecastTheme(dark) {
                 CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density, fontScale)) {
-                    androidx.compose.foundation.layout.Column(
-                        Modifier.background(Huecast.colors.surface).padding(app.huecast.ui.theme.Tokens.Space.xl),
-                    ) {
-                        app.huecast.ui.components.AlertsSheetContent(
-                            app.huecast.domain.warningTimelines(alerts, warningsNow), app.huecast.domain.Hazard.Coast.takeIf { open }, time, warningsNow,
-                        )
+                    androidx.compose.foundation.layout.Box(Modifier.background(Huecast.colors.background).padding(app.huecast.ui.theme.Tokens.Space.lg)) {
+                        app.huecast.ui.components.WarningsCard(alerts, warningsNow, app.huecast.domain.TimeFormat(0, true), hidden, onHidden = {})
                     }
                 }
             }
         }
+        listOfNotNull(day, hazard).forEach { compose.onNodeWithContentDescription(it, substring = true).performClick() }
         shoot(name)
     }
 
-    @Test fun warningsSheetClosedLight() = warningsSheet("warnings_sheet_light", dark = false, open = false)
-    @Test fun warningsSheetOpenLight() = warningsSheet("warnings_sheet_open_light", dark = false, open = true)
-    @Test fun warningsSheetClosedDark() = warningsSheet("warnings_sheet_dark", dark = true, open = false)
-    @Test fun warningsSheetOpenDark() = warningsSheet("warnings_sheet_open_dark", dark = true, open = true)
-    @Test fun warningsSheetOneLight() = warningsSheet("warnings_sheet_one_light", dark = false, open = true, alerts = portoWarnings(warningsNow))
-    @Test fun warningsSheetLargeFont() = warningsSheet("warnings_sheet_large_font", dark = false, open = true, fontScale = 1.8f)
+    private fun busy() = warnings() + listOf(
+        Triple("Wind", 1 * 24 + 22, 2 * 24 + 1), Triple("Cold", 4 * 24, 5 * 24 + 10), Triple("Fog", 0, 23), Triple("Snow", 6 * 24 + 22, 8 * 24),
+    ).map { (name, from, to) ->
+        app.huecast.domain.WeatherAlert(name, name, severity = app.huecast.domain.Severity.Moderate, onset = at("2026-12-29T00:00Z") + from * 3600, expires = at("2026-12-29T00:00Z") + to * 3600, source = "IPMA")
+    }
+
+    @Test fun warningsCardLight() = warningsCard("warnings_card_light", dark = false, day = "Thursday: ")
+    @Test fun warningsCardDark() = warningsCard("warnings_card_dark", dark = true, day = "Thursday: ")
+    @Test fun warningsCardHidden() = warningsCard("warnings_card_hidden", dark = true, hidden = true, alerts = busy())
+    @Test fun warningsCardBusy() = warningsCard("warnings_card_busy", dark = true, day = "Friday: ", alerts = busy())
+    @Test fun warningsCardOpenLight() = warningsCard("warnings_card_open_light", dark = false, day = "Thursday: ", hazard = "Coast, severe, ")
+    @Test fun warningsCardLargeFont() = warningsCard("warnings_card_large_font", dark = false, day = "Thursday: ", fontScale = 1.8f)
     @Test fun signsJoined() = signs("signs_joined", dark = true, alerts = portoWarnings(warningsNow))
 
     @Test fun signsDark() = signs("signs_dark", dark = true)

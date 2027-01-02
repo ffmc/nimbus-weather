@@ -97,6 +97,45 @@ class GlanceWidgetTest {
         image.captureRoboImage("screenshots/glance_preview.png")
     }
 
+    /** Strong wind that the sentence is not about changes the picture on every size. */
+    @Test fun strongWindShowsOnEverySize() {
+        val missing = mutableListOf<String>()
+        fun calm(b: WeatherBundle) = b.copy(hourly = b.hourly.map { it.copy(windGust = 0.0) }, daily = b.daily.map { it.copy(gustMax = 0.0) })
+        val rainWarning = ahead(rain = true, gust = 55.0, warning = true).let { b -> b.copy(alerts = b.alerts.map { it.copy(event = "Orange rain warning") }) }
+        for ((name, bundle) in kinds.filter { it.first in listOf("rain and gusts", "calm", "snow") } + ("rain warning" to rainWarning)) {
+            for (font in listOf(1f, 1.3f, 2f)) for (w in listOf(164, 250, 344, 450)) for (h in listOf(60, 64, 76, 90, 110, 164, 252)) {
+                fun pixels(b: WeatherBundle): Pair<IntArray, Int> {
+                    val image = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                    val days = draw(Canvas(image), b, w, h, font, light = false).days
+                    return IntArray(w * h).also { image.getPixels(it, 0, w, 0, 0, w, h) } to days
+                }
+                val (windy, days) = pixels(bundle)
+                // The first windy day of the calm week is the fourth.
+                if (name == "calm" && days < 4) continue
+                if (windy.contentEquals(pixels(calm(bundle)).first)) missing += "$name ${w}x$h at $font"
+            }
+        }
+        assertEquals("", missing.joinToString("\n"))
+    }
+
+    /** The two lowest sizes with rain, snow, a warning and a dry week, each with strong wind. */
+    @Test fun windyLow() {
+        val rainWarning = ahead(rain = true, gust = 55.0, warning = true).let { b -> b.copy(alerts = b.alerts.map { it.copy(event = "Orange rain warning") }) }
+        val sheet = Bitmap.createBitmap(1060 * 2, 350 * 2, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(sheet).apply { scale(2f, 2f); drawColor(0xFF777777.toInt()) }
+        listOf(wetAndWindy(), snow, rainWarning, kinds.first { it.first == "calm" }.second).forEachIndexed { i, bundle ->
+            var x = 6f
+            for (font in listOf(1f, 1.3f)) for (w in listOf(344, 164)) {
+                canvas.save()
+                canvas.translate(x, 6f + i * 84)
+                draw(canvas, bundle, w, 76, font, light = i % 2 == 1)
+                canvas.restore()
+                x += w + 8
+            }
+        }
+        sheet.captureRoboImage("screenshots/glance_windy_low.png")
+    }
+
     /** Nothing may touch the edge, and a larger widget never shows fewer days. */
     @Test fun everySizeIsCompleteAndOnlyAdds() {
         val widths = listOf(110, 140, 164, 210, 250, 290, 344, 400, 450)

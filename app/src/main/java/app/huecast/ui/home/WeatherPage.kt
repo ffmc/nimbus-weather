@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -51,16 +51,14 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import app.huecast.domain.current
+import app.huecast.domain.hiddenWarnings
 import app.huecast.R
-import app.huecast.domain.Hazard
 import app.huecast.domain.HomeCard
+import app.huecast.domain.isHiddenWarning
 import app.huecast.domain.Summary
+import app.huecast.domain.warningsAreHidden
 import app.huecast.domain.WeatherBundle
-import app.huecast.domain.warningDays
-import app.huecast.domain.warningTimelines
-import app.huecast.ui.components.AlertsSheet
-import app.huecast.ui.components.DaySign
-import app.huecast.ui.components.MoreDaysSign
 import app.huecast.ui.components.DailyCard
 import app.huecast.ui.components.DetailSheet
 import app.huecast.ui.components.DetailTile
@@ -70,6 +68,7 @@ import app.huecast.ui.components.NextHourCard
 import app.huecast.ui.components.Sign
 import app.huecast.ui.components.hasSheet
 import app.huecast.ui.components.hasTile
+import app.huecast.ui.components.WarningsCard
 import app.huecast.ui.theme.Huecast
 import app.huecast.ui.theme.HuecastType
 import app.huecast.ui.theme.Tokens
@@ -98,8 +97,7 @@ fun WeatherPage(
     val f = LocalFormats.current
     val time = remember(bundle.utcOffsetSeconds, f.is24h) { f.time(bundle) }
     val listState = rememberLazyGridState()
-    var openHazard by rememberSaveable(bundle.place.id) { mutableStateOf<Hazard?>(null) }
-    val warnings = remember(bundle.alerts, now, time) { warningDays(bundle.alerts, now, time) }
+    val warnings = remember(bundle.alerts, now) { bundle.alerts.current(now).isNotEmpty() }
     var openTile by rememberSaveable(bundle.place.id) { mutableStateOf<HomeCard?>(null) }
     var suppressClick by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -180,21 +178,26 @@ fun WeatherPage(
             }
             val nextHourKey = "nexthour:${bundle.place.id}:${now / 10800}"
             val closedNextHour = HomeCard.NextHour !in hiddenCards && nextHourKey in dismissedAlerts && Summary.hasNextHourPrecip(bundle, now)
-            if (warnings.isNotEmpty() || closedNextHour) {
+            if (warnings) item(key = "warnings", span = { GridItemSpan(maxLineSpan) }) {
+                val hidden = remember(bundle.alerts, now, dismissedAlerts) { warningsAreHidden(bundle.place.id, bundle.alerts, now, dismissedAlerts) }
+                key(bundle.place.id) {
+                    WarningsCard(bundle.alerts, now, time, hidden, onHidden = {
+                        if (it) onDismissAlerts(hiddenWarnings(bundle.place.id, bundle.alerts, now))
+                        else onRestoreAlerts(dismissedAlerts.filter { key -> isHiddenWarning(bundle.place.id, key) })
+                    })
+                }
+            }
+            if (closedNextHour) {
                 item(key = "signs", span = { GridItemSpan(maxLineSpan) }) {
-                    FlowRow(Modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(Tokens.Space.sm)) {
-                        warnings.take(MAX_DAY_SIGNS).forEach { DaySign(it, now, time) { openHazard = it.hazards.first().hazard } }
-                        if (warnings.size > MAX_DAY_SIGNS) MoreDaysSign(warnings.drop(MAX_DAY_SIGNS).sumOf { it.days }) { openHazard = warnings[MAX_DAY_SIGNS].hazards.first().hazard }
-                        if (closedNextHour) {
-                            val label = Summary.nextHourShort(bundle, now)
-                            val colors = boardColors(c.background)
-                            val snow = Summary.nextHourCondition(bundle).isSnow
-                            Sign(
-                                painterResource(if (snow) R.drawable.ic_hazard_snow else R.drawable.ic_rain), label,
-                                if (snow) Color(colors.snowEdge) else c.rain, if (snow) Color(colors.onSnow) else c.surface, label,
-                                onClick = { onRestoreAlerts(listOf(nextHourKey)) },
-                            )
-                        }
+                    val label = Summary.nextHourShort(bundle, now)
+                    val colors = boardColors(c.background)
+                    val snow = Summary.nextHourCondition(bundle).isSnow
+                    Box(Modifier.padding(horizontal = 4.dp)) {
+                        Sign(
+                            painterResource(if (snow) R.drawable.ic_hazard_snow else R.drawable.ic_rain), label,
+                            if (snow) Color(colors.snowEdge) else c.rain, if (snow) Color(colors.onSnow) else c.surface, label,
+                            onClick = { onRestoreAlerts(listOf(nextHourKey)) },
+                        )
                     }
                 }
             }
@@ -248,11 +251,7 @@ fun WeatherPage(
     }
 
     openTile?.let { DetailSheet(it, bundle, now, onDismiss = { openTile = null }) }
-    LaunchedEffect(warnings.isEmpty()) { if (warnings.isEmpty()) openHazard = null }
-    openHazard?.let { if (warnings.isNotEmpty()) AlertsSheet(warningTimelines(bundle.alerts, now), it, time, now, onDismiss = { openHazard = null }) }
 }
-
-private const val MAX_DAY_SIGNS = 3
 
 /** Above this font size half a row is too narrow for a tile's value and unit. */
 private const val PAIRED_TILES_MAX_FONT = 1.5f

@@ -7,13 +7,12 @@ import app.huecast.domain.Severity
 import app.huecast.domain.Severity.Moderate
 import app.huecast.domain.Severity.Severe
 import app.huecast.domain.TimeFormat
-import app.huecast.domain.WarningDay
+import app.huecast.domain.dayText
+import app.huecast.domain.daySpoken
 import app.huecast.domain.hazardPeriods
 import app.huecast.domain.label
 import app.huecast.domain.remaining
-import app.huecast.domain.signDay
-import app.huecast.domain.signDays
-import app.huecast.domain.signSpoken
+import app.huecast.domain.timelineDay
 import app.huecast.domain.warningSummary
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -33,26 +32,27 @@ class WarningTextTest {
 
     @Test fun levels() = assertEquals(listOf("Minor", "Moderate", "Severe", "Extreme", "Advisory"), Severity.entries.map { it.label })
 
-    @Test fun signDays() = assertEquals(
-        listOf("Today", "Tomorrow", "Thu", "Mon", "5 Jan"),
-        listOf(0, 1, 2, 6, 7).map { signDay(today + it * 86400L, now, time) },
+    @Test fun dayNames() = assertEquals(
+        listOf("Today", "Wed", "Thu", "Mon", "5 Jan"),
+        listOf(0, 1, 2, 6, 7).map { timelineDay(today + it * 86400L, now, time) },
     )
 
-    @Test fun signIsSpokenInFull() {
+    @Test fun dayIsSpokenInFull() {
         fun hazard(h: Hazard, s: Severity) = HazardDay(h, listOf(LevelPeriod(s, thu, thu(3))))
         val hazards = listOf(hazard(Hazard.Coast, Severe), hazard(Hazard.Rain, Moderate))
-        assertEquals("Thursday: coast, severe; rain, moderate", signSpoken(WarningDay(thu, hazards), now, time))
-        assertEquals("Today: coast, severe; rain, moderate", signSpoken(WarningDay(today, hazards), now, time))
+        assertEquals("Thursday: coast, severe; rain, moderate", daySpoken(thu, hazards, now, time))
+        assertEquals("Today: no warnings", daySpoken(today, emptyList(), now, time))
     }
 
-    private fun group(start: Long, days: Int) = WarningDay(start, emptyList(), start + days * 86400L)
-
-    @Test fun joinedDaysAreNamedAsARange() {
-        assertEquals("Thu – Fri", signDays(group(thu, 2), now, time))
-        assertEquals("Today – Fri", signDays(group(today, 4), now, time))
-        assertEquals("Thu", signDays(group(thu, 1), now, time))
-        val coast = HazardDay(Hazard.Coast, listOf(LevelPeriod(Severe, thu, thu(30))))
-        assertEquals("Thursday to Friday: coast, severe", signSpoken(WarningDay(thu, listOf(coast), thu(48)), now, time))
+    @Test fun dayTexts() {
+        fun text(day: Long, severity: Severity, vararg periods: LevelPeriod) = dayText(severity, periods.toList(), day, now, time)
+        assertEquals("Severe, 09:00 to Fri 06:00", text(thu, Severe, *porto))
+        assertEquals("Severe, until 06:00", text(thu(24), Severe, *porto))
+        assertEquals("Moderate, 09:00 to 12:00 and 15:00 to 18:00", text(thu, Moderate, LevelPeriod(Moderate, thu(9), thu(12)), LevelPeriod(Moderate, thu(15), thu(18))))
+        assertEquals("Moderate, all day", text(thu, Moderate, LevelPeriod(Moderate, thu(-3), thu(24))))
+        assertEquals("Moderate, from 09:00", text(thu, Moderate, LevelPeriod(Moderate, thu(9), thu(24))))
+        assertEquals("Severe, from 09:00, no end time given", text(thu, Severe, LevelPeriod(Severe, thu(9), null)))
+        assertEquals("Severe, no end time given", text(today, Severe, LevelPeriod(Severe, null, null)))
     }
 
     @Test fun summaryBeforeAndDuring() {

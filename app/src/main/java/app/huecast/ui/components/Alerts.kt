@@ -3,27 +3,33 @@ package app.huecast.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -35,10 +41,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -49,29 +54,35 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.huecast.R
 import app.huecast.domain.Hazard
+import app.huecast.domain.LevelPeriod
 import app.huecast.domain.Severity
 import app.huecast.domain.TimeFormat
 import app.huecast.domain.WarningDay
 import app.huecast.domain.WarningStep
 import app.huecast.domain.WarningTimeline
 import app.huecast.domain.WeatherAlert
+import app.huecast.domain.daySpoken
+import app.huecast.domain.dayText
+import app.huecast.domain.hazardPeriods
+import app.huecast.domain.hazardsSpoken
 import app.huecast.domain.label
 import app.huecast.domain.ordinalRank
 import app.huecast.domain.sameAsText
-import app.huecast.domain.signDays
-import app.huecast.domain.signSpoken
 import app.huecast.domain.stepTime
-import app.huecast.domain.timelineSpoken
-import app.huecast.domain.worstText
+import app.huecast.domain.timelineDay
+import app.huecast.domain.timelineDays
+import app.huecast.domain.warningBars
+import app.huecast.domain.warningDays
+import app.huecast.domain.warningTimelines
 import app.huecast.ui.theme.Huecast
 import app.huecast.ui.theme.HuecastType
-import app.huecast.ui.theme.Tokens
 import app.huecast.ui.theme.LocalColorSet
+import app.huecast.ui.theme.Tokens
 import app.huecast.ui.theme.WeatherPalette
 
 /** The frame of a sign. It is drawn smaller than its tap area. */
 @Composable
-private fun SignFrame(onClick: () -> Unit, startsWithText: Boolean, content: @Composable RowScope.() -> Unit) {
+private fun SignFrame(onClick: () -> Unit, content: @Composable RowScope.() -> Unit) {
     val c = Huecast.colors
     val shape = RoundedCornerShape(Tokens.Radius.sm)
     Box(
@@ -79,8 +90,7 @@ private fun SignFrame(onClick: () -> Unit, startsWithText: Boolean, content: @Co
         contentAlignment = Alignment.Center,
     ) {
         Row(
-            Modifier.clip(shape).background(c.surface).border(1.dp, c.border, shape).padding(Tokens.Space.xs)
-                .padding(start = if (startsWithText) Tokens.Space.xs else 0.dp, end = if (startsWithText) 0.dp else Tokens.Space.xs)
+            Modifier.clip(shape).background(c.surface).border(1.dp, c.border, shape).padding(Tokens.Space.xs).padding(end = Tokens.Space.xs)
                 .heightIn(min = Tokens.Size.iconSm + Tokens.Space.sm),
             horizontalArrangement = Arrangement.spacedBy(Tokens.Space.sm),
             verticalAlignment = Alignment.CenterVertically,
@@ -101,21 +111,9 @@ private fun SignLabel(label: String, spoken: String) =
 
 /** Brings back a closed card. */
 @Composable
-fun Sign(icon: Painter, label: String, color: Color, mark: Color, spoken: String, onClick: () -> Unit) = SignFrame(onClick, startsWithText = false) {
+fun Sign(icon: Painter, label: String, color: Color, mark: Color, spoken: String, onClick: () -> Unit) = SignFrame(onClick) {
     SignIcon(icon, color, mark)
     SignLabel(label, spoken)
-}
-
-@Composable
-fun DaySign(day: WarningDay, now: Long, time: TimeFormat, onClick: () -> Unit) = SignFrame(onClick, startsWithText = true) {
-    SignLabel(signDays(day, now, time), signSpoken(day, now, time))
-    Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Space.xs)) { day.hazards.forEach { HazardMark(it.hazard, it.severity) } }
-}
-
-@Composable
-fun MoreDaysSign(count: Int, onClick: () -> Unit) = SignFrame(onClick, startsWithText = true) {
-    val days = if (count == 1) "day" else "days"
-    Box(Modifier.padding(end = Tokens.Space.xs)) { SignLabel("+$count $days", "$count more $days with warnings") }
 }
 
 @Composable
@@ -140,30 +138,119 @@ internal fun hazardMark(hazard: Hazard): Int = when (hazard) {
 @Composable
 internal fun hazardIcon(hazard: Hazard): Painter = painterResource(hazardMark(hazard))
 
-/** One row per hazard, scrolled to [openAt] with its timeline open. */
+/** The warnings of the week as bars across its days. Touching a day shows its warnings, and [hidden] leaves one line with their signs. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AlertsSheet(timelines: List<WarningTimeline>, openAt: Hazard, time: TimeFormat, now: Long, onDismiss: () -> Unit) {
-    val scroll = rememberScrollState()
-    var top by remember { mutableStateOf<Int?>(null) }
-    LaunchedEffect(top) { top?.let { scroll.scrollTo(it) } }
-    DetailSheetFrame(onDismiss, scroll) {
-        AlertsSheetContent(timelines, openAt, time, now) { hazard, y -> if (hazard == openAt && hazard != timelines.first().hazard && top == null) top = y }
+fun WarningsCard(alerts: List<WeatherAlert>, now: Long, time: TimeFormat, hidden: Boolean, onHidden: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    val c = Huecast.colors
+    val timelines = remember(alerts, now) { warningTimelines(alerts, now) }
+    val periods = remember(alerts, now) { hazardPeriods(alerts, now) }
+    val days = remember(alerts, now, time) { warningDays(alerts, now, time) }
+    var selected by rememberSaveable { mutableStateOf<Long?>(null) }
+    HuecastCard(modifier.fillMaxWidth(), padding = 0.dp) {
+        val spoken = "Warnings: " + hazardsSpoken(timelines.map { it.hazard to it.worst.severity })
+        Row(
+            Modifier.fillMaxWidth().opens(!hidden, "warnings") { onHidden(!hidden) }.heightIn(min = Tokens.Size.hit).padding(horizontal = Tokens.Space.md, vertical = Tokens.Space.sm),
+            horizontalArrangement = Arrangement.spacedBy(Tokens.Space.sm),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Warnings", style = HuecastType.heading, color = c.text, modifier = Modifier.semantics { heading(); contentDescription = spoken })
+            FlowRow(
+                Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(Tokens.Space.xs, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(Tokens.Space.xs),
+            ) { if (hidden) timelines.forEach { HazardMark(it.hazard, it.worst.severity) } }
+            OpenIcon(!hidden)
+        }
+        if (hidden) return@HuecastCard
+        WarningBars(timelines.map { it.hazard to warningBars(periods.getValue(it.hazard), now, time) }, timelineDays(alerts, now, time), days, selected, now, time) { selected = if (selected == it) null else it }
+        val day = days.find { it.start == selected }
+        if (day != null) Column(
+            Modifier.fillMaxWidth().padding(horizontal = Tokens.Space.sm).clip(RoundedCornerShape(Tokens.Radius.sm)).background(c.surfaceRaised).padding(horizontal = Tokens.Space.md),
+        ) {
+            day.hazards.forEach { hazard ->
+                key(day.start, hazard.hazard) {
+                    var open by rememberSaveable { mutableStateOf(false) }
+                    HazardRow(hazard.hazard, hazard.severity, dayText(hazard.severity, periods.getValue(hazard.hazard), day.start, now, time), open) { open = !open }
+                    if (open) Timeline(timelines.first { it.hazard == hazard.hazard }, time, now)
+                }
+            }
+        }
+        Spacer(Modifier.height(Tokens.Space.sm))
     }
 }
 
+/** One row of bars for each hazard, over columns for the days. The columns scroll sideways when they do not fit. */
 @Composable
-fun AlertsSheetContent(timelines: List<WarningTimeline>, openAt: Hazard?, time: TimeFormat, now: Long, onPlaced: (Hazard, Int) -> Unit = { _, _ -> }) {
-    val c = Huecast.colors
-    Text("Warnings", style = HuecastType.titleLg, color = c.text, modifier = Modifier.padding(bottom = Tokens.Space.sm).semantics { heading() })
-    timelines.forEach { timeline ->
-        key(timeline.hazard) {
-            var open by rememberSaveable { mutableStateOf(timeline.hazard == openAt) }
-            HorizontalDivider(color = c.border, modifier = Modifier.onPlaced { onPlaced(timeline.hazard, it.positionInParent().y.toInt()) })
-            TimelineHeader(timeline, open, time, now) { open = !open }
-            if (open) Timeline(timeline, time, now)
+private fun WarningBars(rows: List<Pair<Hazard, List<List<LevelPeriod>>>>, columns: List<Long>, days: List<WarningDay>, selected: Long?, now: Long, time: TimeFormat, onDay: (Long) -> Unit) =
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = Tokens.Space.sm)) {
+        val c = Huecast.colors
+        val names = columns.map { timelineDay(it, now, time) }
+        val measurer = rememberTextMeasurer()
+        val sizes = names.map { measurer.measure(it, HuecastType.smallStrong).size }
+        val (widest, tallest) = with(LocalDensity.current) { sizes.maxOf { it.width }.toDp() to sizes.maxOf { it.height }.toDp() }
+        val each = maxOf(maxWidth / 7, widest + Tokens.Space.xs)
+        val from = columns.first()
+        val until = columns.last() + DAY_SECONDS
+        fun x(epoch: Long) = each * ((epoch - from) / DAY_SECONDS.toFloat())
+        Box(Modifier.horizontalScroll(rememberScrollState()).width(each * columns.size).height(IntrinsicSize.Min)) {
+            Row(Modifier.fillMaxHeight()) {
+                columns.forEachIndexed { i, day ->
+                    val hazards = days.find { it.start == day }?.hazards.orEmpty()
+                    val on = day == selected && hazards.isNotEmpty()
+                    val spoken = daySpoken(day, hazards, now, time)
+                    Box(
+                        Modifier.width(each).fillMaxHeight().clip(RoundedCornerShape(Tokens.Radius.sm)).background(if (on) c.surfaceRaised else Color.Transparent)
+                            .then(if (hazards.isEmpty()) Modifier else Modifier.selectable(on, role = Role.Button) { onDay(day) })
+                            .semantics(mergeDescendants = true) { contentDescription = spoken },
+                        contentAlignment = Alignment.TopCenter,
+                    ) {
+                        Text(
+                            names[i], style = if (on) HuecastType.smallStrong else HuecastType.small, color = if (on) c.text else c.textSecondary,
+                            maxLines = 1, softWrap = false, modifier = Modifier.padding(top = Tokens.Space.xs).clearAndSetSemantics {},
+                        )
+                    }
+                }
+            }
+            Column(
+                Modifier.padding(top = Tokens.Space.xs + tallest + Tokens.Space.sm, bottom = Tokens.Space.sm),
+                verticalArrangement = Arrangement.spacedBy(Tokens.Space.xs),
+            ) {
+                rows.forEach { (hazard, bars) ->
+                    Box(Modifier.fillMaxWidth().height(Tokens.Size.mark)) {
+                        var free = 0.dp
+                        bars.map { bar -> bar.filter { it.start!! < until }.map { it.copy(end = minOf(it.end!!, until)) } }.filter { it.isNotEmpty() }.forEach { bar ->
+                            // Short warnings still have room for their icon, without reaching into the next day.
+                            val width = maxOf(x(bar.last().end!!) - x(bar.first().start!!), Tokens.Size.mark)
+                            val left = maxOf(free, minOf(x(bar.first().start!!), x(time.startOfDay(bar.last().end!! - 1) + DAY_SECONDS) - width))
+                            WarningBar(hazard, bar, Modifier.offset(x = left).width(width))
+                            free = left + width + Tokens.Space.xxs
+                        }
+                    }
+                }
+            }
         }
     }
-}
+
+/** A stretch of one hazard in the colours of its levels, with its icon on the longest part of the most serious one. */
+@Composable
+private fun WarningBar(hazard: Hazard, bar: List<LevelPeriod>, modifier: Modifier) =
+    BoxWithConstraints(modifier.fillMaxHeight().clip(RoundedCornerShape(Tokens.Space.xs))) {
+        fun LevelPeriod.length() = (end!! - start!!).toFloat()
+        Row(Modifier.fillMaxSize()) {
+            bar.forEach { Box(Modifier.weight(it.length()).fillMaxHeight().background(WeatherPalette.severity(it.severity, LocalColorSet.current))) }
+        }
+        val from = bar.first().start!!
+        val worst = bar.maxWith(compareBy({ it.severity.ordinalRank() }, { it.length() }))
+        val centre = maxWidth * ((worst.start!! - from + worst.length() / 2) / (bar.last().end!! - from))
+        val half = Tokens.Size.iconSm / 2
+        Icon(
+            hazardIcon(hazard), contentDescription = null, tint = Huecast.colors.onSun,
+            modifier = Modifier.align(Alignment.CenterStart).offset(x = centre.coerceIn(half, maxWidth - half) - half).size(Tokens.Size.iconSm),
+        )
+    }
+
+private const val DAY_SECONDS = 86400L
 
 @Composable
 private fun OpenIcon(open: Boolean) =
@@ -174,18 +261,17 @@ private fun Modifier.opens(open: Boolean, what: String, onClick: () -> Unit) =
         .semantics { stateDescription = if (open) "Expanded" else "Collapsed" }
 
 @Composable
-private fun TimelineHeader(timeline: WarningTimeline, open: Boolean, time: TimeFormat, now: Long, onClick: () -> Unit) {
+private fun HazardRow(hazard: Hazard, severity: Severity, text: String, open: Boolean, onClick: () -> Unit) {
     val c = Huecast.colors
     Row(
-        Modifier.fillMaxWidth().opens(open, "timeline", onClick).heightIn(min = Tokens.Size.hit).padding(vertical = Tokens.Space.md),
+        Modifier.fillMaxWidth().opens(open, "timeline", onClick).heightIn(min = Tokens.Size.hit).padding(vertical = Tokens.Space.sm),
         horizontalArrangement = Arrangement.spacedBy(Tokens.Space.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        HazardMark(timeline.hazard, timeline.worst.severity)
-        val spoken = timelineSpoken(timeline, now, time)
-        Column(Modifier.weight(1f).clearAndSetSemantics { contentDescription = spoken }) {
-            Text(timeline.hazard.label, style = HuecastType.heading, color = c.text)
-            Text(worstText(timeline.worst, now, time), style = HuecastType.body, color = c.textSecondary)
+        HazardMark(hazard, severity)
+        Column(Modifier.weight(1f).clearAndSetSemantics { contentDescription = "${hazard.label}, ${text.lowercase()}" }) {
+            Text(hazard.label, style = HuecastType.heading, color = c.text)
+            Text(text, style = HuecastType.body, color = c.textSecondary)
         }
         OpenIcon(open)
     }

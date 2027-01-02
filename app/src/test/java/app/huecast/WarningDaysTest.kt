@@ -11,9 +11,16 @@ import app.huecast.domain.Severity.Severe
 import app.huecast.domain.TimeFormat
 import app.huecast.domain.WeatherAlert
 import app.huecast.domain.hazardPeriods
+import app.huecast.domain.hiddenWarnings
+import app.huecast.domain.isHiddenWarning
+import app.huecast.domain.timelineDays
+import app.huecast.domain.warningBars
 import app.huecast.domain.warningDays
+import app.huecast.domain.warningsAreHidden
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.OffsetDateTime
 
@@ -40,42 +47,54 @@ class WarningDaysTest {
 
     private fun days(vararg alerts: WeatherAlert) = warningDays(alerts.toList(), now, time).map { it.start to it.hazards.single().periods }
 
-    @Test fun portoIsOneGroupOfTwoDays() {
-        val group = warningDays(portoWarnings(now), now, time).single()
-        assertEquals(listOf(thu, thu(48)), listOf(group.start, group.end))
-        val coast = group.hazards.single()
-        assertEquals(Hazard.Coast, coast.hazard)
-        assertEquals(listOf(LevelPeriod(Moderate, thu(3), thu(9)), LevelPeriod(Severe, thu(9), thu(30)), LevelPeriod(Moderate, thu(30), thu(42))), coast.periods)
+    @Test fun portoIsTwoDays() {
+        val days = warningDays(portoWarnings(now), now, time)
+        assertEquals(listOf(thu, thu(24)), days.map { it.start })
+        assertEquals(listOf(Hazard.Coast, Hazard.Coast), days.map { it.hazards.single().hazard })
+        assertEquals(listOf(LevelPeriod(Moderate, thu(3), thu(9)), LevelPeriod(Severe, thu(9), thu(24))), days[0].hazards.single().periods)
+        assertEquals(listOf(LevelPeriod(Severe, thu(24), thu(30)), LevelPeriod(Moderate, thu(30), thu(42))), days[1].hazards.single().periods)
     }
 
-    private fun ranges(vararg alerts: WeatherAlert) = warningDays(alerts.toList(), now, time).map { it.start to it.days }
+    private fun bars(vararg alerts: WeatherAlert, seen: Long = now) = warningBars(hazardPeriods(alerts.toList(), seen).values.single(), seen, time)
 
-    @Test fun anotherHazardKeepsDaysApart() {
-        val alerts = listOf(alert(Severe, thu(9), thu(30), "Surf"), alert(Moderate, thu(26), thu(30)))
-        val days = warningDays(alerts, now, time)
-        assertEquals(listOf(thu to 1, thu(24) to 1), days.map { it.start to it.days })
-        assertEquals(LevelPeriod(Severe, thu(9), thu(24)), days[0].hazards.single().periods.single())
-        assertEquals(LevelPeriod(Severe, thu(24), thu(30)), days[1].hazards.first().periods.single())
+    @Test fun aBarChangesLevelAndStopsAtAGap() = assertEquals(
+        listOf(listOf(LevelPeriod(Moderate, thu, thu(6)), LevelPeriod(Severe, thu(6), thu(30))), listOf(LevelPeriod(Moderate, thu(33), thu(36)))),
+        bars(alert(Moderate, thu, thu(6)), alert(Severe, thu(6), thu(30)), alert(Moderate, thu(33), thu(36))),
+    )
+
+    @Test fun barsStartTodayAndAlwaysEnd() {
+        assertEquals(listOf(listOf(LevelPeriod(Severe, today, thu))), bars(alert(Severe, today - 86400, thu)))
+        assertEquals(listOf(listOf(LevelPeriod(Severe, thu(9), thu(24)))), bars(alert(Severe, thu(9), null)))
+        assertEquals(listOf(listOf(LevelPeriod(Severe, today, today + 86400))), bars(alert(Severe, null, null)))
     }
 
-    @Test fun anotherLevelKeepsDaysApart() =
-        assertEquals(listOf(thu to 1, thu(24) to 1), ranges(alert(Moderate, thu(9), thu(24)), alert(Severe, thu(24), thu(30))))
+    @Test fun theTimelineIsAWeekUnlessAWarningStartsLater() {
+        fun count(vararg alerts: WeatherAlert) = timelineDays(alerts.toList(), now, time).size
+        assertEquals(7, count(alert(Moderate, thu, thu(3))))
+        assertEquals(7, count(alert(Moderate, thu, today + 9 * 86400)))
+        assertEquals(10, count(alert(Moderate, thu, thu(3)), alert(Severe, today + 9 * 86400, today + 9 * 86400 + 3600)))
+    }
 
-    @Test fun aDayWithoutWarningsKeepsDaysApart() =
-        assertEquals(listOf(thu to 1, thu(48) to 1), ranges(alert(Moderate, thu(9), thu(12)), alert(Moderate, thu(57), thu(60))))
+    @Test fun hiddenUntilSomethingNewOrMoreSerious() {
+        val rain = alert(Moderate, thu(9), thu(30))
+        val hidden = hiddenWarnings("porto", listOf(rain), now).toSet()
+        fun hidden(vararg alerts: WeatherAlert, seen: Long = now, place: String = "porto") = warningsAreHidden(place, alerts.toList(), seen, hidden)
+        assertTrue(hidden(rain))
+        assertTrue(hidden(rain, seen = thu(12)))
+        assertTrue(hidden(alert(Moderate, thu(6), thu(33))))
+        assertTrue(hidden(alert(Severity.Minor, thu(9), thu(30))))
+        assertFalse(hidden(rain, place = "braga"))
+        assertFalse(hidden(rain, alert(Moderate, thu(9), thu(12), "Wind")))
+        assertFalse(hidden(rain, alert(Severe, thu(12), thu(15))))
+        assertFalse(hidden(rain, alert(Moderate, thu(48), thu(50))))
+        assertTrue(hidden.all { isHiddenWarning("porto", it) })
+        assertFalse(hidden.any { isHiddenWarning("braga", it) })
+    }
 
-    @Test fun matchingDaysKeepTheirSeparatePeriods() = assertEquals(
-        listOf(thu to listOf(LevelPeriod(Moderate, thu(9), thu(12)), LevelPeriod(Moderate, thu(33), thu(36)))),
-        days(alert(Moderate, thu(9), thu(12)), alert(Moderate, thu(33), thu(36))),
-    )
-
-    @Test fun theOrderOfHazardsDoesNotMatter() = assertEquals(
-        listOf(thu to 2),
-        ranges(
-            alert(Moderate, thu(1), thu(3)), alert(Moderate, thu(5), thu(6), "Wind"),
-            alert(Moderate, thu(25), thu(27), "Wind"), alert(Moderate, thu(29), thu(30)),
-        ),
-    )
+    @Test fun hiddenWithoutAnEndOrAStart() {
+        val open = alert(Severe, null, null)
+        assertTrue(warningsAreHidden("porto", listOf(open), now, hiddenWarnings("porto", listOf(open), now).toSet()))
+    }
 
     @Test fun mostSeriousLevelWinsOverlaps() {
         val alerts = listOf(alert(Moderate, thu, thu(12)), alert(Severe, thu(6), thu(9)))
@@ -98,7 +117,7 @@ class WarningDaysTest {
         assertEquals(listOf(thu to listOf(LevelPeriod(Severe, thu(9), thu(24)))), days(alert(Severe, thu(9), thu(24))))
 
     @Test fun noStartIsToday() = assertEquals(
-        listOf(today to listOf(LevelPeriod(Severe, null, today + 108000))),
+        listOf(today to listOf(LevelPeriod(Severe, null, today + 86400)), today + 86400 to listOf(LevelPeriod(Severe, today + 86400, today + 108000))),
         days(alert(Severe, null, today + 108000)),
     )
 
@@ -121,10 +140,8 @@ class WarningDaysTest {
         periods(alert(Moderate, thu, null), alert(Severe, thu(33), thu(36))),
     )
 
-    @Test fun pastDaysAreLeftOut() = assertEquals(
-        listOf(today to 2),
-        ranges(alert(Severe, today - 86400, today + 108000)),
-    )
+    @Test fun pastDaysAreLeftOut() =
+        assertEquals(listOf(today, today + 86400), warningDays(listOf(alert(Severe, today - 86400, today + 108000)), now, time).map { it.start })
 
     @Test fun expiredLeaves() = assertEquals(emptyList<Any>(), warningDays(listOf(alert(Severe, now - 7200, now - 3600)), now, time))
 
@@ -147,8 +164,8 @@ class WarningDaysTest {
     )
 
     @Test fun daysFollowTheCity() = assertEquals(
-        listOf(at("2026-12-30T09:00Z") to at("2027-01-01T09:00Z")),
-        warningDays(listOf(alert(Moderate, at("2026-12-30T21:11-09:00"), at("2026-12-31T01:00-09:00"))), now, TimeFormat(-9 * 3600, true)).map { it.start to it.end },
+        listOf(at("2026-12-30T09:00Z"), at("2026-12-31T09:00Z")),
+        warningDays(listOf(alert(Moderate, at("2026-12-30T21:11-09:00"), at("2026-12-31T01:00-09:00"))), now, TimeFormat(-9 * 3600, true)).map { it.start },
     )
 
     @Test fun officialTypeWins() =

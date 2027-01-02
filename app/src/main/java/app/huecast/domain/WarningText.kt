@@ -4,21 +4,32 @@ private const val DAY = 86400L
 
 val Severity.label: String get() = if (this == Severity.Unknown) "Advisory" else name
 
-/** "Today", "Tomorrow", "Thu", or "5 Jan" from a week ahead. */
-fun signDay(day: Long, now: Long, time: TimeFormat): String = when (val ahead = daysAhead(day, now, time)) {
-    0L, 1L -> time.relativeDay(day, now, short = false)
+/** "Today", "Thu", or "5 Jan" from a week ahead. */
+fun timelineDay(day: Long, now: Long, time: TimeFormat): String = when (val ahead = daysAhead(day, now, time)) {
+    0L -> "Today"
     else -> if (ahead < 7) time.weekday(day) else time.date(day)
 }
 
-/** "Thu", or "Thu – Fri" for joined days. */
-fun signDays(day: WarningDay, now: Long, time: TimeFormat): String = range(day) { signDay(it, now, time) }
+fun daySpoken(day: Long, hazards: List<HazardDay>, now: Long, time: TimeFormat): String {
+    val name = time.relativeDay(day, now, short = false) + if (daysAhead(day, now, time) < 7) "" else " ${time.date(day)}"
+    return "$name: " + hazardsSpoken(hazards.map { it.hazard to it.severity }).ifEmpty { "no warnings" }
+}
 
-private fun range(day: WarningDay, separator: String = " – ", name: (Long) -> String) =
-    if (day.days == 1) name(day.start) else name(day.start) + separator + name(day.end - DAY)
+fun hazardsSpoken(hazards: List<Pair<Hazard, Severity>>) = hazards.joinToString("; ") { (hazard, level) -> "${hazard.label}, ${level.label}".lowercase() }
 
-fun signSpoken(day: WarningDay, now: Long, time: TimeFormat): String {
-    val name = range(day, " to ") { time.relativeDay(it, now, short = false) + if (daysAhead(it, now, time) < 7) "" else " ${time.date(it)}" }
-    return "$name: " + day.hazards.joinToString("; ") { "${it.hazard.label}, ${it.severity.label}".lowercase() }
+/** When the most serious level of [day] holds: "Severe, 09:00 to Fri 06:00". [periods] are the whole warning, not cut at midnight. */
+fun dayText(severity: Severity, periods: List<LevelPeriod>, day: Long, now: Long, time: TimeFormat): String {
+    val next = day + DAY
+    val parts = periods.filter { it.severity == severity && (it.start ?: day) < next && (it.end == null || it.end > day) }.map { p ->
+        val before = p.start == null || p.start < day
+        when {
+            p.end == null -> if (before) "no end time given" else "from ${time.clock(p.start!!)}, no end time given"
+            before -> if (p.end < next) "until ${time.clock(p.end)}" else "all day"
+            p.end == next -> "from ${time.clock(p.start!!)}"
+            else -> "${time.clock(p.start!!)} to ${if (p.end < next) time.clock(p.end) else dated(p.end, now, time)}"
+        }
+    }
+    return "${severity.label}, ${parts.joinToString(" and ")}"
 }
 
 private fun daysAhead(day: Long, now: Long, time: TimeFormat) = (day - time.startOfDay(now)) / DAY
@@ -36,21 +47,6 @@ fun stepTime(step: WarningStep, now: Long, time: TimeFormat, short: Boolean = tr
 
 fun sameAsText(step: WarningStep, now: Long, time: TimeFormat): String =
     "Same as " + if (step.at == null) "now" else stepTime(step, now, time)
-
-fun worstText(worst: LevelPeriod, now: Long, time: TimeFormat): String = "${worst.severity.label} ${span(worst, now, time, " – ", short = true)}"
-
-fun timelineSpoken(timeline: WarningTimeline, now: Long, time: TimeFormat): String =
-    "${timeline.hazard.label}, ${timeline.worst.severity.label.lowercase()}, ${span(timeline.worst, now, time, " to ", short = false)}"
-
-private fun span(p: LevelPeriod, now: Long, time: TimeFormat, separator: String, short: Boolean): String {
-    fun at(epoch: Long) = dated(epoch, now, time, short)
-    return when {
-        p.end == null -> if (p.start == null) "now, no end time given" else "from ${at(p.start)}"
-        p.start == null -> "until ${at(p.end)}"
-        time.startOfDay(p.start) == time.startOfDay(p.end) -> at(p.start) + separator + time.clock(p.end)
-        else -> at(p.start) + separator + at(p.end)
-    }
-}
 
 /** What is left of [periods]: those that are over are dropped, and those already in effect lose their start. */
 fun remaining(periods: List<LevelPeriod>, now: Long): List<LevelPeriod> =

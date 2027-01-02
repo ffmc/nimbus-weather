@@ -1,10 +1,11 @@
 {
-  "versionCode": 28,
-  "versionName": "1.13.4",
-  "size": 3620316,
-  "sha256": "170581326f5da41283eb11a528b5388cc30ee8552f8281742863fb0744cae33a",
+  "versionCode": 29,
+  "versionName": "1.14.0",
+  "size": 3620320,
+  "sha256": "b219b871e4ca1fde52555a27bb862effd97e95e19db453a8b62e9664405c9f1a",
   "changes": [
-    "The Huecast widget shows strong wind on every size. Where space is tight, the temperatures become plain blocks to make room for the arrows",
-    "The hours in the Huecast widget count strong gusts as strong wind, as the app does"
+    "Warnings are on a timeline of the week, as bars that are as long as they last. Touch a day to see its warnings",
+    "Warnings can be hidden to one line. They open again when there is a new or more serious one",
+    "Huecast Glance shows strong wind on its lowest sizes too, and together with an official warning"
   ]
 }
